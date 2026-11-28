@@ -4,28 +4,28 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Cómo funciona | Mandate",
   description:
-    "Flujo de tesorería on-chain en Solana para agentes de IA y puntos de integración con Pollar.",
+    "Arquitectura de tesorería on-chain en Solana para agentes de IA y puntos de integración con Pollar.",
 };
 
 const FLOW_STEPS = [
   {
     step: "01",
-    title: "Agente pide",
+    title: "Agente solicita",
     badge: "Sin custodia de USDC",
-    badgeClass: "bg-sky-100 text-sky-900",
+    accent: "border-[#55E9AB]/35 bg-[#55E9AB]/12 text-[#55E9AB]",
     summary:
-      "El agente de IA recibe una factura, consulta el saldo disponible y firma una solicitud de pago con su llave registrada.",
+      "El agente de IA recibe una factura, consulta el saldo disponible vía MCP y firma una solicitud con su llave registrada.",
     details: [
       "Nunca posee fondos: solo tiene una llave autorizada en AgentPolicy.",
-      "Pide la transacción sin firmar a POST /api/payments/build y la firma localmente.",
-      "El relayer agrega su firma como fee payer y envía la transacción a Solana.",
+      "Solicita la transacción sin firmar a POST /api/payments/build y la firma localmente.",
+      "El relayer agrega su firma como fee payer y transmite la instrucción a Solana.",
     ],
   },
   {
     step: "02",
     title: "Programa decide",
-    badge: "Reglas on-chain",
-    badgeClass: "bg-indigo-100 text-indigo-900",
+    badge: "Invariantes Anchor",
+    accent: "border-[#9945FF]/40 bg-[#9945FF]/15 text-[#D8B4FE]",
     summary:
       "El contrato Anchor en Solana evalúa cada política antes de mover un solo centavo del vault corporativo.",
     details: [
@@ -38,7 +38,7 @@ const FLOW_STEPS = [
     step: "03",
     title: "CFO aprueba",
     badge: "Firma Phantom SIWS",
-    badgeClass: "bg-amber-100 text-amber-950",
+    accent: "border-[#FFB547]/40 bg-[#FFB547]/15 text-[#FFD085]",
     summary:
       "Cuando una factura supera el umbral automático o el horario operativo, queda retenida para autorización humana.",
     details: [
@@ -51,7 +51,7 @@ const FLOW_STEPS = [
     step: "04",
     title: "Proveedor cobra",
     badge: "Liquidación USDC",
-    badgeClass: "bg-emerald-100 text-emerald-900",
+    accent: "border-[#55E9AB]/35 bg-[#55E9AB]/12 text-[#55E9AB]",
     summary:
       "Al cumplirse las políticas o aprobarse por el CFO, el vault PDA transfiere los USDC directo al proveedor.",
     details: [
@@ -65,9 +65,9 @@ const FLOW_STEPS = [
 const POLLAR_TOUCHPOINTS = [
   {
     title: "Login por correo",
-    tag: "Acceso rápido",
+    tag: "Acceso sin semilla",
     description:
-      "Autenticación sin fricción para miembros del equipo y consultas de tesorería. Las wallets embebidas por correo en Solana no firman instrucciones de programas propios, por lo que las acciones administrativas se reservan a Phantom.",
+      "Autenticación sin fricción para proveedores y consultas de tesorería. Las wallets embebidas por correo en Solana no firman instrucciones de programas propios, por lo que las acciones administrativas se reservan a Phantom.",
   },
   {
     title: "Phantom vía SIWS",
@@ -88,56 +88,85 @@ const POLLAR_TOUCHPOINTS = [
       "El agente de IA consulta balances y estado de cuentas en modo solo lectura a través de Pollar MCP Gateway (mcp.api.pollar.xyz/mcp) antes de solicitar cada pago.",
   },
   {
-    title: "RampWidget MXN/SPEI (solo en mainnet)",
+    title: "RampWidget MXN/SPEI (Mainnet)",
     tag: "Fiat ↔ USDC",
     description:
-      "Rampa de entrada y salida en pesos mexicanos vía SPEI para fondear o liquidar la tesorería. En Solana las rampas operan únicamente en mainnet; en devnet y localnet se muestra solo como cotización informativa.",
+      "Rampa de entrada y salida en pesos mexicanos vía SPEI para fondear o liquidar la tesorería. En Solana las rampas operan únicamente en mainnet; en devnet se presenta como cotización informativa.",
   },
 ] as const;
 
 export default function HowItWorksPage() {
   return (
-    <div className="space-y-8">
-      <section className="rounded-3xl bg-slate-950 p-6 text-white shadow-sm sm:p-8">
-        <p className="text-xs font-semibold tracking-wider text-emerald-400 uppercase">
-          Arquitectura Mandate · Solana + Pollar
-        </p>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
-          Cómo funciona la tesorería on-chain para agentes de IA
-        </h1>
-        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-300 sm:text-base">
-          El dinero nunca vive en la wallet del agente. Los fondos permanecen en
-          un vault USDC gobernado por un programa Anchor en Solana: el agente
-          solicita, el contrato aplica las políticas y el CFO conserva control
-          total.
-        </p>
-        <div className="mt-5 flex flex-wrap gap-3">
-          <Link
-            href="/"
-            className="inline-flex min-h-10 items-center justify-center rounded-xl bg-white px-4 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-slate-100"
-          >
-            Ir al Panel CFO
-          </Link>
-          <Link
-            href="/aprobar"
-            className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
-          >
-            Ver cola de aprobaciones
-          </Link>
+    <div className="space-y-10">
+      {/* Editorial Hero */}
+      <section className="surface-card relative overflow-hidden p-6 sm:p-10">
+        <div
+          className="pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-[#9945FF]/20 blur-[110px]"
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute -right-20 -bottom-24 h-80 w-80 rounded-full bg-[#55E9AB]/15 blur-[110px]"
+          aria-hidden="true"
+        />
+
+        <div className="relative z-10 max-w-3xl space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#55E9AB]/35 bg-[#55E9AB]/12 px-3 py-1 font-mono text-xs font-medium text-[#55E9AB]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#55E9AB]" aria-hidden="true" />
+              Arquitectura Mandate
+            </span>
+            <span className="rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 font-mono text-xs text-white/75">
+              Built on Solana · Pollar SDK &amp; MCP
+            </span>
+          </div>
+
+          <h1 className="heading-h1 text-white">
+            Cómo funciona la tesorería on-chain para agentes de IA.
+          </h1>
+
+          <p className="text-sm leading-relaxed text-white/75 sm:text-base">
+            El dinero nunca vive en la wallet del agente. Los fondos permanecen
+            en un vault USDC gobernado por un programa Anchor en Solana: el
+            agente solicita, el contrato aplica las políticas y el CFO conserva
+            control criptográfico total.
+          </p>
+
+          <div className="flex flex-wrap gap-3 pt-2">
+            <Link
+              href="/"
+              className="btn-pill-white inline-flex min-h-[44px] items-center justify-center gap-2.5 py-2 pr-2 pl-5 text-sm font-semibold"
+            >
+              <span>Ir al Panel CFO</span>
+              <span
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0B0A10] text-white"
+                aria-hidden="true"
+              >
+                ↗
+              </span>
+            </Link>
+            <Link
+              href="/aprobar"
+              className="btn-glass inline-flex min-h-[44px] items-center justify-center px-5 py-2 text-sm font-medium"
+            >
+              Ver cola de aprobaciones
+            </Link>
+          </div>
         </div>
       </section>
 
-      {/* 4 tarjetas del flujo */}
-      <section aria-labelledby="flow-heading" className="space-y-4">
-        <div>
-          <h2
-            id="flow-heading"
-            className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl"
-          >
-            Flujo en 4 pasos
-          </h2>
-          <p className="mt-0.5 text-sm text-slate-600">
-            Desde la llegada de una factura hasta el cobro auditado en Solana.
+      {/* 4-Step Flow Grid */}
+      <section aria-labelledby="flow-heading" className="space-y-5">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="font-mono text-xs tracking-wider text-[#55E9AB] uppercase">
+              Ciclo de vida de una factura
+            </p>
+            <h2 id="flow-heading" className="heading-h2 mt-1 text-white">
+              Flujo verificable en 4 pasos
+            </h2>
+          </div>
+          <p className="text-xs text-white/70 sm:text-sm">
+            Desde la solicitud del LLM hasta la liquidación SPL-USDC.
           </p>
         </div>
 
@@ -145,31 +174,33 @@ export default function HowItWorksPage() {
           {FLOW_STEPS.map((item) => (
             <article
               key={item.step}
-              className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+              className="surface-card-interactive flex flex-col justify-between p-6"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-950 font-mono text-xs font-bold text-white">
-                  {item.step}
-                </span>
-                <span
-                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${item.badgeClass}`}
-                >
-                  {item.badge}
-                </span>
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-[8px] border border-white/15 bg-white/[0.06] font-mono text-xs font-bold text-[#55E9AB]">
+                    {item.step}
+                  </span>
+                  <span
+                    className={`rounded-full border px-3 py-1 font-mono text-xs font-medium ${item.accent}`}
+                  >
+                    {item.badge}
+                  </span>
+                </div>
+
+                <h3 className="heading-h3 mt-4 text-white">
+                  {item.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-white/75">
+                  {item.summary}
+                </p>
               </div>
 
-              <h3 className="mt-4 text-lg font-bold text-slate-900">
-                {item.title}
-              </h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-                {item.summary}
-              </p>
-
-              <ul className="mt-4 space-y-2 border-t border-slate-100 pt-3.5 text-xs leading-relaxed text-slate-700">
+              <ul className="mt-5 space-y-2.5 border-t border-white/10 pt-4 text-xs leading-relaxed text-white/75">
                 {item.details.map((detail) => (
-                  <li key={detail} className="flex items-start gap-2">
+                  <li key={detail} className="flex items-start gap-2.5">
                     <span
-                      className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400"
+                      className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#55E9AB]"
                       aria-hidden="true"
                     />
                     <span>{detail}</span>
@@ -181,49 +212,54 @@ export default function HowItWorksPage() {
         </div>
       </section>
 
-      {/* Sección Dónde entra Pollar */}
+      {/* Where Pollar Fits In */}
       <section
         aria-labelledby="pollar-heading"
-        className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6"
+        className="surface-card relative overflow-hidden p-6 sm:p-8"
       >
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+        <div
+          className="pointer-events-none absolute -top-20 right-10 h-56 w-56 rounded-full bg-[#9945FF]/15 blur-3xl"
+          aria-hidden="true"
+        />
+
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-xs font-semibold tracking-wider text-indigo-700 uppercase">
-              Ecosistema Pollar
+            <p className="font-mono text-xs tracking-wider text-[#D8B4FE] uppercase">
+              Integración Ecosistema Pollar
             </p>
-            <h2
-              id="pollar-heading"
-              className="mt-0.5 text-lg font-bold tracking-tight text-slate-900 sm:text-xl"
-            >
+            <h2 id="pollar-heading" className="heading-h2 mt-1 text-white">
               Dónde entra Pollar
             </h2>
           </div>
-          <span className="inline-flex w-fit items-center rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
+          <span className="inline-flex w-fit items-center rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 font-mono text-xs text-white/80">
             @pollar/react · Wallet Standard · MCP
           </span>
         </div>
 
-        <p className="mt-2 text-sm text-slate-600">
+        <p className="mt-2 max-w-3xl text-sm text-white/75">
           Mandate combina el SDK y MCP de Pollar con el programa Anchor en
           Solana, aprovechando cada capacidad en el punto exacto donde aporta
-          valor.
+          seguridad y experiencia sin fricción.
         </p>
 
-        <div className="mt-5 grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
-          {POLLAR_TOUCHPOINTS.map((item) => (
+        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {POLLAR_TOUCHPOINTS.map((item, index) => (
             <article
               key={item.title}
-              className="rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+              className="rounded-xl border border-white/12 bg-white/[0.03] p-5 transition-colors hover:border-white/25 hover:bg-white/[0.06]"
             >
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-slate-900">
-                  {item.title}
-                </h3>
+                <span className="font-mono text-xs font-bold text-[#55E9AB]">
+                  0{index + 1}
+                </span>
+                <span className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-0.5 font-mono text-[11px] text-white/85">
+                  {item.tag}
+                </span>
               </div>
-              <span className="mt-1.5 inline-block rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-inset ring-slate-200">
-                {item.tag}
-              </span>
-              <p className="mt-2.5 text-xs leading-relaxed text-slate-600">
+              <h3 className="mt-3 text-base font-medium tracking-[-0.02em] text-white">
+                {item.title}
+              </h3>
+              <p className="mt-2 text-xs leading-relaxed text-white/70">
                 {item.description}
               </p>
             </article>

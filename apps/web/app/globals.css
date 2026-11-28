@@ -1,13 +1,43 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
+  --bg-primary: #0B0A10;
+  --bg-surface: #121212;
+  --bg-elevated: #17161F;
+  --bg-glass: rgba(255, 255, 255, 0.06);
+  --bg-glass-hover: rgba(255, 255, 255, 0.10);
+  --border-subtle: rgba(255, 255, 255, 0.10);
+  --border-glass: rgba(255, 255, 255, 0.15);
+  --border-strong: rgba(255, 255, 255, 0.24);
+  --text-primary: #FFFFFF;
+  --text-secondary: rgba(255, 255, 255, 0.72);
+  --text-muted: rgba(255, 255, 255, 0.56);
+  --accent-green: #55E9AB;
+  --accent-purple: #9945FF;
+  --glow-purple: #14001D;
+  --danger: #FF5C6C;
+  --warning: #FFB547;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  scroll-behavior: smooth;
 }
 
 body {
-  background-color: #f8fafc;
-  color: #0f172a;
+  min-height: 100vh;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
   font-family:
+    var(--font-geist-sans),
     ui-sans-serif,
     system-ui,
     -apple-system,
@@ -16,4 +46,120 @@ body {
     Roboto,
     sans-serif;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+  background-image:
+    radial-gradient(circle at 15% 0%, rgba(153, 69, 255, 0.14) 0%, rgba(20, 0, 29, 0.45) 36%, transparent 68%),
+    radial-gradient(circle at 85% 8%, rgba(85, 233, 171, 0.09) 0%, transparent 55%),
+    linear-gradient(180deg, #0B0A10 0%, #121212 50%, #0B0A10 100%);
+  background-attachment: fixed;
+}
+
+code,
+pre,
+.font-mono {
+  font-family:
+    var(--font-geist-mono),
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace;
+}
+
+/* Fluid Typography Tokens Inspired by Solana.com/es */
+.heading-display {
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.03;
+  font-size: clamp(2.25rem, 4.5vw + 1rem, 5.5rem); /* up to 88px desktop */
+}
+
+.heading-h1 {
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.06;
+  font-size: clamp(1.875rem, 3.2vw + 0.85rem, 4rem); /* up to 64px */
+}
+
+.heading-h2 {
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+  font-size: clamp(1.4rem, 2.2vw + 0.65rem, 2.75rem);
+}
+
+.heading-h3 {
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  font-size: clamp(1.125rem, 1vw + 0.85rem, 1.5rem); /* 24px desktop */
+}
+
+/* Surfaces & Cards */
+.surface-card {
+  background-color: rgba(18, 18, 18, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  backdrop-filter: blur(16px);
+}
+
+.surface-card-interactive {
+  background-color: rgba(18, 18, 18, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
+}
+
+.surface-card-interactive:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+  background-color: rgba(24, 23, 32, 0.92);
+}
+
+/* Glass Buttons (Solana tokens: rgba(255,255,255,.06), 1px rgba(255,255,255,.15), radius 8px) */
+.btn-glass {
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  color: #FFFFFF;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.btn-glass:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+/* Primary Pill CTA with dark text & arrow circle */
+.btn-pill-white {
+  background-color: #FFFFFF;
+  color: #0B0A10;
+  border-radius: 9999px;
+  font-weight: 600;
+  transition: background-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+.btn-pill-white:hover:not(:disabled) {
+  background-color: #55E9AB;
+  color: #0B0A10;
+  box-shadow: 0 0 24px rgba(85, 233, 171, 0.35);
+}
+
+/* Keyboard Focus Ring (WCAG 2.2 AA) */
+:focus-visible {
+  outline: 2px solid #55E9AB;
+  outline-offset: 2px;
+}
+
+/* Reduced Motion Support (WCAG 2.2 AA) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
