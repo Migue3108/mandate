@@ -1,5 +1,7 @@
 # Revisión de Seguridad y Endurecimiento — Mandate (A14 / A15)
 
+> **Trazabilidad y Control de Cambios (IEEE 1028):** Este documento contiene la remediación y estado de los hallazgos tras la auditoría de seguridad A14 y endurecimiento A15. Una copia inmutable del reporte original de auditoría de A14 se conserva en [`docs/security-review-a14.md`](security-review-a14.md).
+
 - **Rama base auditada:** `integration` (`efa273a`)
 - **Rama de endurecimiento (A15):** `fix/security-hardening`
 - **Alcance:**
