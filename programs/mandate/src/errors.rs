@@ -24,4 +24,6 @@ pub enum MandateError {
     MathOverflow,
     #[msg("Falta la cuenta del objetivo de pausa")]
     MissingPauseTarget,
+    #[msg("Colisión de llaves: admin, approver y agent deben ser distintos y válidos")]
+    KeyRoleCollision,
 }

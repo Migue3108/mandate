@@ -229,6 +229,20 @@ pub fn request_payment_handler(
         return Ok(());
     }
 
+    // F-08 (Checks-Effects-Interactions): actualizar gasto y estado antes de la CPI.
+    add_spend(
+        &mut ctx.accounts.department,
+        &mut ctx.accounts.agent_policy,
+        amount,
+    )?;
+
+    let company_key = ctx.accounts.payment_request.company;
+    {
+        let request = &mut ctx.accounts.payment_request;
+        request.status = PaymentStatus::Executed;
+        request.resolved_at = now;
+    }
+
     transfer_from_vault(
         &ctx.accounts.token_program,
         &ctx.accounts.vault,
@@ -237,19 +251,9 @@ pub fn request_payment_handler(
         amount,
     )?;
 
-    add_spend(
-        &mut ctx.accounts.department,
-        &mut ctx.accounts.agent_policy,
-        amount,
-    )?;
-
-    let request = &mut ctx.accounts.payment_request;
-    request.status = PaymentStatus::Executed;
-    request.resolved_at = now;
-
     emit!(PaymentExecuted {
         payment: payment_key,
-        company: request.company,
+        company: company_key,
         agent: agent_key,
         vendor: vendor_key,
         amount,
@@ -315,8 +319,13 @@ pub fn approve_payment_handler(ctx: Context<ApprovePayment>) -> Result<()> {
         ctx.accounts.payment_request.status == PaymentStatus::PendingApproval,
         MandateError::NotPending
     );
+    // F-03: también se verifica !agent_policy.paused.
+    // Decisión de diseño: la aprobación explícita del CFO sí puede rebasar agent_policy.max_per_day
+    // (solo queda sujeta al presupuesto del departamento y saldo del vault).
     require!(
-        !ctx.accounts.company.paused && !ctx.accounts.department.paused,
+        !ctx.accounts.company.paused
+            && !ctx.accounts.department.paused
+            && !ctx.accounts.agent_policy.paused,
         MandateError::Paused
     );
 
@@ -341,6 +350,26 @@ pub fn approve_payment_handler(ctx: Context<ApprovePayment>) -> Result<()> {
         MandateError::InsufficientFunds
     );
 
+    // F-08 (Checks-Effects-Interactions): actualizar gasto y estado antes de la CPI.
+    add_spend(
+        &mut ctx.accounts.department,
+        &mut ctx.accounts.agent_policy,
+        amount,
+    )?;
+
+    let payment_key = ctx.accounts.payment_request.key();
+    let (company_key, agent_key, vendor_key, invoice_hash) = {
+        let request = &mut ctx.accounts.payment_request;
+        request.status = PaymentStatus::Executed;
+        request.resolved_at = now;
+        (
+            request.company,
+            request.agent,
+            request.vendor,
+            request.invoice_hash,
+        )
+    };
+
     transfer_from_vault(
         &ctx.accounts.token_program,
         &ctx.accounts.vault,
@@ -349,17 +378,6 @@ pub fn approve_payment_handler(ctx: Context<ApprovePayment>) -> Result<()> {
         amount,
     )?;
 
-    add_spend(
-        &mut ctx.accounts.department,
-        &mut ctx.accounts.agent_policy,
-        amount,
-    )?;
-
-    let payment_key = ctx.accounts.payment_request.key();
-    let request = &mut ctx.accounts.payment_request;
-    request.status = PaymentStatus::Executed;
-    request.resolved_at = now;
-
     emit!(PaymentApproved {
         payment: payment_key,
         approver: ctx.accounts.approver.key(),
@@ -367,11 +385,11 @@ pub fn approve_payment_handler(ctx: Context<ApprovePayment>) -> Result<()> {
     });
     emit!(PaymentExecuted {
         payment: payment_key,
-        company: request.company,
-        agent: request.agent,
-        vendor: request.vendor,
+        company: company_key,
+        agent: agent_key,
+        vendor: vendor_key,
         amount,
-        invoice_hash: request.invoice_hash,
+        invoice_hash,
     });
     Ok(())
 }

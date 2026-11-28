@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
-import { RelayerError, submitPaymentTx } from "@/lib/server/relayer";
+import { RelayerError, submitPaymentTx, verifyAgentAuth } from "@/lib/server/relayer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
+    verifyAgentAuth(request);
     const body = (await request.json()) as Record<string, unknown>;
     if (typeof body.tx !== "string" || body.tx.length === 0) {
       throw new RelayerError(400, "tx requerida");

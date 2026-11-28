@@ -1037,6 +1037,11 @@
       "code": 6010,
       "name": "MissingPauseTarget",
       "msg": "Falta la cuenta del objetivo de pausa"
+    },
+    {
+      "code": 6011,
+      "name": "KeyRoleCollision",
+      "msg": "Colisión de llaves: admin, approver y agent deben ser distintos y válidos"
     }
   ],
   "types": [

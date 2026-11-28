@@ -1,7 +1,12 @@
 import "server-only";
 import { BN } from "@coral-xyz/anchor";
-import { TOKEN_PROGRAM_ID, getAccount, getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { PublicKey, Transaction } from "@solana/web3.js";
+import {
+  TOKEN_PROGRAM_ID,
+  createAssociatedTokenAccountIdempotentInstruction,
+  getAccount,
+  getAssociatedTokenAddressSync,
+} from "@solana/spl-token";
+import { PublicKey, Transaction, type TransactionInstruction } from "@solana/web3.js";
 import type {
   AgentSummary,
   CompanyControlState,
@@ -14,7 +19,7 @@ import {
   DEFAULT_USDC_MINT,
   RelayerError,
   getConnection,
-  parsePubkey,
+  requireExpectedCompanyPda,
   requireProgram,
 } from "./relayer";
 
@@ -112,48 +117,51 @@ interface PaymentRequestAccount {
   bump: number;
 }
 
-function resolveCompanyPda(
-  companies: RawAccount<CompanyAccount>[],
-  programId: PublicKey,
-): RawAccount<CompanyAccount> {
-  const adminRaw = process.env.COMPANY_ADMIN_PUBKEY;
-  if (adminRaw) {
-    const admin = parsePubkey(adminRaw, "COMPANY_ADMIN_PUBKEY");
-    const [expected] = PublicKey.findProgramAddressSync(
-      [Buffer.from("company"), admin.toBuffer()],
-      programId,
-    );
-    const match = companies.find((c) => c.publicKey.equals(expected));
-    if (match) return match;
-  }
-  if (companies.length === 0) {
-    throw new RelayerError(503, "Cuenta Company no inicializada on-chain");
-  }
-  return companies[0];
+interface MemcmpFilter {
+  memcmp: {
+    offset: number;
+    bytes: string;
+  };
 }
 
 /**
- * Reads Company, Department, AgentPolicy, PaymentRequest and Vault balance on-chain
- * using `program.account.X.all()` filtered by company, mapped to `lib/types.ts`.
+ * F-06: Resolves the exact Company PDA derived from COMPANY_ADMIN_PUBKEY without
+ * falling back to `companies[0]`, and filters child accounts on-chain via `memcmp`.
  */
 export async function fetchOnchainTreasury(): Promise<TreasurySnapshot> {
   const connection = getConnection();
   const program = requireProgram(connection);
+  const companyPubkey = requireExpectedCompanyPda(program.programId);
   const accountsNs = program.account as Record<
     string,
-    { all: () => Promise<RawAccount<unknown>[]> }
+    {
+      fetchNullable: (pk: PublicKey) => Promise<unknown>;
+      all: (filters?: MemcmpFilter[]) => Promise<RawAccount<unknown>[]>;
+    }
   >;
 
-  const [rawCompanies, rawDepts, rawAgents, rawRequests] = await Promise.all([
-    accountsNs.company.all() as Promise<RawAccount<CompanyAccount>[]>,
-    accountsNs.department.all() as Promise<RawAccount<DepartmentAccount>[]>,
-    accountsNs.agentPolicy.all() as Promise<RawAccount<AgentPolicyAccount>[]>,
-    accountsNs.paymentRequest.all() as Promise<RawAccount<PaymentRequestAccount>[]>,
-  ]);
+  const companyFilter: MemcmpFilter[] = [
+    {
+      memcmp: {
+        // 8-byte Anchor discriminator -> `pub company: Pubkey` is at offset 8
+        offset: 8,
+        bytes: companyPubkey.toBase58(),
+      },
+    },
+  ];
 
-  const companyEntry = resolveCompanyPda(rawCompanies, program.programId);
-  const companyPubkey = companyEntry.publicKey;
-  const companyAcc = companyEntry.account;
+  const [companyAccRaw, deptsForCompany, agentsForCompany, requestsForCompany] =
+    await Promise.all([
+      accountsNs.company.fetchNullable(companyPubkey) as Promise<CompanyAccount | null>,
+      accountsNs.department.all(companyFilter) as Promise<RawAccount<DepartmentAccount>[]>,
+      accountsNs.agentPolicy.all(companyFilter) as Promise<RawAccount<AgentPolicyAccount>[]>,
+      accountsNs.paymentRequest.all(companyFilter) as Promise<RawAccount<PaymentRequestAccount>[]>,
+    ]);
+
+  if (!companyAccRaw) {
+    throw new RelayerError(503, "Cuenta Company esperada no inicializada on-chain");
+  }
+  const companyAcc = companyAccRaw;
 
   let treasuryBalanceUsdc = 0;
   try {
@@ -162,16 +170,6 @@ export async function fetchOnchainTreasury(): Promise<TreasurySnapshot> {
   } catch {
     treasuryBalanceUsdc = 0;
   }
-
-  const deptsForCompany = rawDepts.filter((d) =>
-    d.account.company.equals(companyPubkey),
-  );
-  const agentsForCompany = rawAgents.filter((a) =>
-    a.account.company.equals(companyPubkey),
-  );
-  const requestsForCompany = rawRequests.filter((r) =>
-    r.account.company.equals(companyPubkey),
-  );
 
   const deptNameByKey = new Map<string, string>();
   for (const d of deptsForCompany) {
@@ -312,7 +310,7 @@ export async function buildCfoTx(input: BuildCfoTxInput): Promise<string> {
     }
   >;
 
-  let ix;
+  const ixs: TransactionInstruction[] = [];
 
   if (input.action === "approve") {
     if (!input.paymentRequest) {
@@ -327,7 +325,17 @@ export async function buildCfoTx(input: BuildCfoTxInput): Promise<string> {
     const mint = compAcc.usdcMint ?? new PublicKey(process.env.USDC_MINT ?? DEFAULT_USDC_MINT);
     const vendorToken = getAssociatedTokenAddressSync(mint, reqAcc.vendor, true);
 
-    ix = await program.methods
+    // F-08.2: Ensure vendor ATA exists before approve_payment executes transfer_from_vault.
+    ixs.push(
+      createAssociatedTokenAccountIdempotentInstruction(
+        input.approver,
+        vendorToken,
+        reqAcc.vendor,
+        mint,
+      ),
+    );
+
+    const approveIx = await program.methods
       .approvePayment()
       .accountsPartial({
         approver: input.approver,
@@ -341,6 +349,7 @@ export async function buildCfoTx(input: BuildCfoTxInput): Promise<string> {
         tokenProgram: TOKEN_PROGRAM_ID,
       } as never)
       .instruction();
+    ixs.push(approveIx);
   } else if (input.action === "reject") {
     if (!input.paymentRequest) {
       throw new RelayerError(400, "paymentRequest requerido para reject");
@@ -349,7 +358,7 @@ export async function buildCfoTx(input: BuildCfoTxInput): Promise<string> {
       input.paymentRequest,
     )) as PaymentRequestAccount;
 
-    ix = await program.methods
+    const rejectIx = await program.methods
       .rejectPayment()
       .accountsPartial({
         approver: input.approver,
@@ -357,6 +366,7 @@ export async function buildCfoTx(input: BuildCfoTxInput): Promise<string> {
         paymentRequest: input.paymentRequest,
       } as never)
       .instruction();
+    ixs.push(rejectIx);
   } else if (input.action === "pause") {
     if (typeof input.paused !== "boolean") {
       throw new RelayerError(400, "paused (boolean) requerido para pause");
@@ -371,12 +381,7 @@ export async function buildCfoTx(input: BuildCfoTxInput): Promise<string> {
     let targetEnum: Record<string, Record<string, never>>;
 
     if (input.target.scope === "company") {
-      if (input.target.account) {
-        companyKey = input.target.account;
-      } else {
-        const rawCompanies = (await accountsNs.company.all()) as RawAccount<CompanyAccount>[];
-        companyKey = resolveCompanyPda(rawCompanies, program.programId).publicKey;
-      }
+      companyKey = input.target.account ?? requireExpectedCompanyPda(program.programId);
       targetEnum = { company: {} };
     } else if (input.target.scope === "department") {
       if (!input.target.account) {
@@ -402,7 +407,7 @@ export async function buildCfoTx(input: BuildCfoTxInput): Promise<string> {
       throw new RelayerError(400, "target.scope inválido");
     }
 
-    ix = await program.methods
+    const pauseIx = await program.methods
       .setPaused(targetEnum, input.paused)
       .accountsPartial({
         authority: input.approver,
@@ -411,6 +416,7 @@ export async function buildCfoTx(input: BuildCfoTxInput): Promise<string> {
         agentPolicy: agentPolicyKey,
       } as never)
       .instruction();
+    ixs.push(pauseIx);
   } else {
     throw new RelayerError(400, "action inválida");
   }
@@ -420,7 +426,7 @@ export async function buildCfoTx(input: BuildCfoTxInput): Promise<string> {
     feePayer: input.approver,
     recentBlockhash: blockhash,
   });
-  tx.add(ix);
+  tx.add(...ixs);
 
   return tx
     .serialize({ requireAllSignatures: false, verifySignatures: false })

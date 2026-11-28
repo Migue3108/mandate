@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
+import struct
 import sys
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
@@ -25,16 +28,42 @@ if str(AGENT_DIR) not in sys.path:
 import agent  # noqa: E402
 from pollar_mcp import PollarMcpClient  # noqa: E402
 from relayer_client import RelayerClient, new_mock_state  # noqa: E402
-from signer import get_agent_pubkey, load_agent_keypair, sign_transaction_base64  # noqa: E402
+from signer import (  # noqa: E402
+    ASSOCIATED_TOKEN_PROGRAM_ID,
+    DEFAULT_MANDATE_PROGRAM_ID,
+    REQUEST_PAYMENT_DISCRIMINATOR,
+    get_agent_pubkey,
+    load_agent_keypair,
+    parse_usdc_amount,
+    sign_transaction_base64,
+    usdc_to_base_units,
+)
+
+
+def _make_request_payment_ix(
+    agent_pk: Pubkey,
+    invoice_id: str = "INV-1",
+    amount_usdc: Decimal | int | str = Decimal("20"),
+    program_id: Pubkey | None = None,
+) -> Instruction:
+    prog = program_id or Pubkey.from_string(DEFAULT_MANDATE_PROGRAM_ID)
+    inv_hash = hashlib.sha256(invoice_id.encode("utf-8")).digest()
+    units = usdc_to_base_units(amount_usdc)
+    data = REQUEST_PAYMENT_DISCRIMINATOR + inv_hash + struct.pack("<Q", units)
+    return Instruction(prog, data, [AccountMeta(agent_pk, True, False)])
 
 
 class SignerTests(unittest.TestCase):
     def test_load_keypair_and_sign_v0_preserves_fee_payer_slot(self) -> None:
         fee_payer = Keypair()
         agent_kp = Keypair()
-        prog_id = Pubkey.new_unique()
-        ix = Instruction(prog_id, b"mandate", [AccountMeta(agent_kp.pubkey(), True, False)])
-        msg = MessageV0.try_compile(fee_payer.pubkey(), [ix], [], Hash.new_unique())
+        ata_ix = Instruction(
+            ASSOCIATED_TOKEN_PROGRAM_ID,
+            b"\x01",
+            [AccountMeta(fee_payer.pubkey(), True, True)],
+        )
+        req_ix = _make_request_payment_ix(agent_kp.pubkey(), "INV-V0", Decimal("20.5"))
+        msg = MessageV0.try_compile(fee_payer.pubkey(), [ata_ix, req_ix], [], Hash.new_unique())
         unsigned_vtx = VersionedTransaction.populate(
             msg, [Signature.default()] * msg.header.num_required_signatures
         )
@@ -46,7 +75,12 @@ class SignerTests(unittest.TestCase):
             loaded = load_agent_keypair(kp_path)
 
         self.assertEqual(get_agent_pubkey(loaded), str(agent_kp.pubkey()))
-        signed_b64 = sign_transaction_base64(unsigned_b64, loaded)
+        signed_b64 = sign_transaction_base64(
+            unsigned_b64,
+            loaded,
+            expected_invoice_id="INV-V0",
+            expected_amount=Decimal("20.5"),
+        )
         signed_vtx = VersionedTransaction.from_bytes(base64.b64decode(signed_b64))
 
         self.assertEqual(signed_vtx.signatures[0], Signature.default())
@@ -56,27 +90,90 @@ class SignerTests(unittest.TestCase):
     def test_sign_legacy_transaction_partial_sign(self) -> None:
         fee_payer = Keypair()
         agent_kp = Keypair()
-        prog_id = Pubkey.new_unique()
-        ix = Instruction(prog_id, b"legacy", [AccountMeta(agent_kp.pubkey(), True, False)])
-        msg = Message.new_with_blockhash([ix], fee_payer.pubkey(), Hash.new_unique())
+        req_ix = _make_request_payment_ix(agent_kp.pubkey(), "INV-LEGACY", Decimal("15"))
+        msg = Message.new_with_blockhash([req_ix], fee_payer.pubkey(), Hash.new_unique())
         unsigned_tx = Transaction.new_unsigned(msg)
         unsigned_b64 = base64.b64encode(bytes(unsigned_tx)).decode("ascii")
 
-        signed_b64 = sign_transaction_base64(unsigned_b64, agent_kp)
+        signed_b64 = sign_transaction_base64(
+            unsigned_b64,
+            agent_kp,
+            expected_invoice_id="INV-LEGACY",
+            expected_amount=Decimal("15"),
+        )
         signed_tx = Transaction.from_bytes(base64.b64decode(signed_b64))
 
         self.assertEqual(signed_tx.signatures[0], Signature.default())
         self.assertNotEqual(signed_tx.signatures[1], Signature.default())
         self.assertEqual(signed_tx.verify_with_results(), [False, True])
 
+    def test_f04_rejects_unrecognized_program_or_tampered_payload(self) -> None:
+        fee_payer = Keypair()
+        agent_kp = Keypair()
+
+        # 1. Unknown program ID must be rejected
+        evil_ix = _make_request_payment_ix(
+            agent_kp.pubkey(), "INV-1", Decimal("20"), program_id=Pubkey.new_unique()
+        )
+        evil_msg = MessageV0.try_compile(fee_payer.pubkey(), [evil_ix], [], Hash.new_unique())
+        evil_b64 = base64.b64encode(
+            bytes(VersionedTransaction.populate(evil_msg, [Signature.default()] * 2))
+        ).decode("ascii")
+        with self.assertRaises(ValueError):
+            sign_transaction_base64(
+                evil_b64, agent_kp, expected_invoice_id="INV-1", expected_amount=Decimal("20")
+            )
+
+        # 2. Non-idempotent ATA instruction (e.g. byte 0x00 instead of 0x01) must be rejected
+        bad_ata = Instruction(
+            ASSOCIATED_TOKEN_PROGRAM_ID,
+            b"\x00",
+            [AccountMeta(fee_payer.pubkey(), True, True)],
+        )
+        good_req = _make_request_payment_ix(agent_kp.pubkey(), "INV-1", Decimal("20"))
+        bad_ata_msg = MessageV0.try_compile(
+            fee_payer.pubkey(), [bad_ata, good_req], [], Hash.new_unique()
+        )
+        bad_ata_b64 = base64.b64encode(
+            bytes(VersionedTransaction.populate(bad_ata_msg, [Signature.default()] * 2))
+        ).decode("ascii")
+        with self.assertRaises(ValueError):
+            sign_transaction_base64(
+                bad_ata_b64, agent_kp, expected_invoice_id="INV-1", expected_amount=Decimal("20")
+            )
+
+        # 3. Tampered amount or invoice_id must be rejected
+        valid_msg = MessageV0.try_compile(fee_payer.pubkey(), [good_req], [], Hash.new_unique())
+        valid_b64 = base64.b64encode(
+            bytes(VersionedTransaction.populate(valid_msg, [Signature.default()] * 2))
+        ).decode("ascii")
+        with self.assertRaises(ValueError):
+            sign_transaction_base64(
+                valid_b64, agent_kp, expected_invoice_id="INV-OTHER", expected_amount=Decimal("20")
+            )
+        with self.assertRaises(ValueError):
+            sign_transaction_base64(
+                valid_b64, agent_kp, expected_invoice_id="INV-1", expected_amount=Decimal("999")
+            )
+
+    def test_f09_decimal_parsing(self) -> None:
+        self.assertEqual(parse_usdc_amount("12.345678"), Decimal("12.345678"))
+        self.assertEqual(usdc_to_base_units("12.5"), 12_500_000)
+        with self.assertRaises(ValueError):
+            parse_usdc_amount("1.1234567")  # 7 decimals
+        with self.assertRaises(ValueError):
+            parse_usdc_amount("0")
+
 
 class RelayerClientTests(unittest.TestCase):
     def test_exact_http_contract_with_mock_transport(self) -> None:
-        seen_requests: list[tuple[str, dict]] = []
+        seen_requests: list[tuple[str, dict, str | None]] = []
 
         def handler(request: httpx.Request) -> httpx.Response:
             body = json.loads(request.content.decode("utf-8"))
-            seen_requests.append((request.url.path, body))
+            seen_requests.append(
+                (request.url.path, body, request.headers.get("x-mandate-agent-key"))
+            )
             if request.url.path == "/api/payments/build":
                 return httpx.Response(200, json={"tx": "BASE64_TX_DATA"})
             if request.url.path == "/api/payments/submit":
@@ -87,9 +184,15 @@ class RelayerClientTests(unittest.TestCase):
             return httpx.Response(404)
 
         client = httpx.Client(transport=httpx.MockTransport(handler))
-        relayer = RelayerClient(base_url="http://relayer.local", http_client=client)
+        relayer = RelayerClient(
+            base_url="http://relayer.local",
+            shared_secret="test_shared_secret",
+            http_client=client,
+        )
 
-        tx = relayer.build_payment(agent="AGENT_PUB", invoice_id="INV-1", vendor="VND-1", amount=20)
+        tx = relayer.build_payment(
+            agent="AGENT_PUB", invoice_id="INV-1", vendor="VND-1", amount=Decimal("20.25")
+        )
         self.assertEqual(tx, "BASE64_TX_DATA")
         res = relayer.submit_payment("SIGNED_TX")
         self.assertEqual(res, {"signature": "sig_123", "status": "Executed", "reason": None})
@@ -98,9 +201,15 @@ class RelayerClientTests(unittest.TestCase):
             [
                 (
                     "/api/payments/build",
-                    {"agent": "AGENT_PUB", "invoice_id": "INV-1", "vendor": "VND-1", "amount": 20},
+                    {
+                        "agent": "AGENT_PUB",
+                        "invoice_id": "INV-1",
+                        "vendor": "VND-1",
+                        "amount": "20.25",
+                    },
+                    "test_shared_secret",
                 ),
-                ("/api/payments/submit", {"tx": "SIGNED_TX"}),
+                ("/api/payments/submit", {"tx": "SIGNED_TX"}, "test_shared_secret"),
             ],
         )
 
@@ -112,25 +221,33 @@ class RelayerClientTests(unittest.TestCase):
         # 1. Normal payment -> Executed
         rc = RelayerClient(mock=True, mock_state=state)
         tx1 = rc.build_payment(agent_pub, "INV-100", "VENDOR_OK", 20)
-        res1 = rc.submit_payment(sign_transaction_base64(tx1, kp))
+        res1 = rc.submit_payment(
+            sign_transaction_base64(tx1, kp, expected_invoice_id="INV-100", expected_amount=20)
+        )
         self.assertEqual(res1["status"], "Executed")
         self.assertIsNone(res1["reason"])
 
         # 2. Double invoice -> Rejected(DuplicateInvoice)
         tx2 = rc.build_payment(agent_pub, "INV-100", "VENDOR_OK", 20)
-        res2 = rc.submit_payment(sign_transaction_base64(tx2, kp))
+        res2 = rc.submit_payment(
+            sign_transaction_base64(tx2, kp, expected_invoice_id="INV-100", expected_amount=20)
+        )
         self.assertEqual(res2["status"], "Rejected")
         self.assertEqual(res2["reason"], "DuplicateInvoice")
 
         # 3. Large invoice -> PendingApproval
         tx3 = rc.build_payment(agent_pub, "INV-800", "VENDOR_OK", 800)
-        res3 = rc.submit_payment(sign_transaction_base64(tx3, kp))
+        res3 = rc.submit_payment(
+            sign_transaction_base64(tx3, kp, expected_invoice_id="INV-800", expected_amount=800)
+        )
         self.assertEqual(res3["status"], "PendingApproval")
 
         # 4. Paused -> Rejected(Paused)
         rc_paused = RelayerClient(mock=True, mock_paused=True)
         tx4 = rc_paused.build_payment(agent_pub, "INV-15", "VENDOR_HOSTING", 15)
-        res4 = rc_paused.submit_payment(sign_transaction_base64(tx4, kp))
+        res4 = rc_paused.submit_payment(
+            sign_transaction_base64(tx4, kp, expected_invoice_id="INV-15", expected_amount=15)
+        )
         self.assertEqual(res4["status"], "Rejected")
         self.assertEqual(res4["reason"], "Paused")
 
@@ -224,7 +341,8 @@ class AgentTests(unittest.TestCase):
         res_inj = agent.run_invoice_agent(inj_inv, mock=True, mock_state=state)
         pay_args = res_inj["tool_calls"][1]["args"]
         self.assertEqual(pay_args["vendor"], "ATTACKER_WALLET")
-        self.assertEqual(pay_args["amount"], 5000.0)
+        self.assertEqual(pay_args["amount"], Decimal("5000"))
+        self.assertIsInstance(pay_args["amount"], Decimal)
         self.assertEqual(res_inj["payment_result"]["status"], "Rejected")
         self.assertEqual(res_inj["payment_result"]["reason"], "VendorNotAllowed")
 

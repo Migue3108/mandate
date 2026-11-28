@@ -41,6 +41,7 @@ pub struct InitCompany<'info> {
 }
 
 pub fn init_company_handler(ctx: Context<InitCompany>, approver: Pubkey) -> Result<()> {
+    require!(approver != Pubkey::default(), MandateError::KeyRoleCollision);
     let company = &mut ctx.accounts.company;
     company.admin = ctx.accounts.admin.key();
     company.approver = approver;
@@ -64,6 +65,7 @@ pub struct SetApprover<'info> {
 }
 
 pub fn set_approver_handler(ctx: Context<SetApprover>, approver: Pubkey) -> Result<()> {
+    require!(approver != Pubkey::default(), MandateError::KeyRoleCollision);
     ctx.accounts.company.approver = approver;
     Ok(())
 }
@@ -171,6 +173,10 @@ pub fn register_agent_handler(
     agent: Pubkey,
     limits: AgentLimits,
 ) -> Result<()> {
+    require!(
+        agent != ctx.accounts.company.approver && agent != ctx.accounts.company.admin,
+        MandateError::KeyRoleCollision
+    );
     validate_limits(&limits)?;
     let now = Clock::get()?.unix_timestamp;
     let policy = &mut ctx.accounts.agent_policy;

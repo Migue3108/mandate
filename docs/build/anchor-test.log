@@ -8,8 +8,8 @@ warning: use of deprecated method `anchor_lang::prelude::AccountInfo::<'a>::real
    = note: this warning originates in the attribute macro `program` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 warning: `mandate` (lib) generated 1 warning
-    Finished `release` profile [optimized] target(s) in 0.23s
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+    Finished `release` profile [optimized] target(s) in 0.61s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s
      Running unittests src/lib.rs (/tmp/mandate-build/target/debug/deps/mandate-6a3a963b8f1ece4f)
 
 Found a 'test' script in the Anchor.toml. Running it as a test suite!
@@ -20,12 +20,14 @@ Running test suite: "/tmp/mandate-build/Anchor.toml"
 
   mandate
     ✔ pago normal: se ejecuta (409ms)
-    ✔ prompt injection: proveedor no permitido queda Rejected y no se mueve dinero (406ms)
+    ✔ prompt injection: proveedor no permitido queda Rejected y no se mueve dinero (402ms)
     ✔ doble pago: la misma factura no se puede volver a registrar
-    ✔ pago grande: queda pendiente y el CFO lo aprueba (789ms)
-    ✔ solo el CFO puede aprobar (414ms)
-    ✔ kill switch: con la empresa en pausa todo pago queda Rejected (805ms)
+    ✔ pago grande: queda pendiente y el CFO lo aprueba (796ms)
+    ✔ solo el CFO puede aprobar (409ms)
+    ✔ kill switch: con la empresa en pausa todo pago queda Rejected (1206ms)
+    ✔ F-03: approve_payment falla si el agente está en pausa (PauseTarget::Agent) (1218ms)
+    ✔ F-07: rechaza colisión de llaves (agent == approver, agent == admin, approver == default)
 
 
-  6 passing (6s)
+  8 passing (8s)
 

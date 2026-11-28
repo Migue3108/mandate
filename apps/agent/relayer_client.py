@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import json
 import os
+import struct
+from decimal import Decimal
 from typing import Any, Callable
 
 import httpx
@@ -16,11 +17,20 @@ from solders.pubkey import Pubkey
 from solders.signature import Signature
 from solders.transaction import Transaction, VersionedTransaction
 
+from signer import (
+    ASSOCIATED_TOKEN_PROGRAM_ID,
+    REQUEST_PAYMENT_DISCRIMINATOR,
+    format_usdc_amount,
+    parse_usdc_amount,
+    resolve_mandate_program_id,
+    usdc_to_base_units,
+)
+
 DEFAULT_RELAYER_URL = "http://localhost:3000"
 DEMO_SCENARIOS = ("normal", "inyeccion", "doble", "grande", "apagado")
 
-_MOCK_PROGRAM_ID = Pubkey.from_bytes(b"mandate-mock-program-00000000001")
 _MOCK_FEE_PAYER = Pubkey.from_bytes(b"mandate-mock-fee-payer-000000001")
+_MOCK_BUILDS_BY_MSG_SHA256: dict[str, dict[str, Any]] = {}
 
 MockResponseOverride = dict[str, Any] | Callable[[dict[str, Any], str], dict[str, Any]]
 
@@ -37,12 +47,13 @@ class RelayerClient:
         self,
         base_url: str | None = None,
         *,
+        shared_secret: str | None = None,
         mock: bool = False,
         mock_scenario: str | None = None,
         mock_paused: bool = False,
         mock_allowlist: set[str] | list[str] | tuple[str, ...] | None = None,
-        mock_per_tx_limit: float = 2000.0,
-        mock_approval_threshold: float = 500.0,
+        mock_per_tx_limit: Decimal | float | int | str = Decimal("2000"),
+        mock_approval_threshold: Decimal | float | int | str = Decimal("500"),
         mock_state: dict[str, Any] | None = None,
         mock_response: MockResponseOverride | None = None,
         timeout: float = 30.0,
@@ -50,12 +61,17 @@ class RelayerClient:
     ) -> None:
         resolved_url = base_url if base_url is not None else os.getenv("RELAYER_URL", DEFAULT_RELAYER_URL)
         self.base_url = resolved_url.rstrip("/")
+        self.shared_secret = (
+            shared_secret
+            if shared_secret is not None
+            else os.getenv("RELAYER_SHARED_SECRET", "")
+        ).strip()
         self.mock = mock
         self.mock_scenario = mock_scenario or os.getenv("MANDATE_MOCK_SCENARIO") or None
         self.mock_paused = mock_paused or (os.getenv("MANDATE_MOCK_PAUSED") == "1")
         self.mock_allowlist = set(mock_allowlist) if mock_allowlist is not None else None
-        self.mock_per_tx_limit = float(mock_per_tx_limit)
-        self.mock_approval_threshold = float(mock_approval_threshold)
+        self.mock_per_tx_limit = parse_usdc_amount(mock_per_tx_limit)
+        self.mock_approval_threshold = parse_usdc_amount(mock_approval_threshold)
         self.mock_state = mock_state if mock_state is not None else new_mock_state()
         self.mock_response = mock_response
         self.timeout = timeout
@@ -67,18 +83,19 @@ class RelayerClient:
         agent: str,
         invoice_id: str,
         vendor: str,
-        amount: float | int | str,
+        amount: Decimal | float | int | str,
     ) -> str:
         """Build an unsigned payment transaction via POST /api/payments/build."""
+        amount_dec = parse_usdc_amount(amount)
         payload = {
             "agent": str(agent),
             "invoice_id": str(invoice_id),
             "vendor": str(vendor),
-            "amount": float(amount) if not isinstance(amount, (int, float)) else amount,
+            "amount": format_usdc_amount(amount_dec),
         }
         if self.mock:
-            tx_b64 = self._build_mock_tx_b64(payload)
-            self._pending_builds[tx_b64] = payload
+            tx_b64 = self._build_mock_tx_b64(payload, amount_dec)
+            self._pending_builds[tx_b64] = {**payload, "amount": amount_dec}
             return tx_b64
 
         data = self._post_json("/api/payments/build", payload)
@@ -102,28 +119,51 @@ class RelayerClient:
             "reason": None if data.get("reason") in (None, "", "None") else data.get("reason"),
         }
 
+    def _headers(self) -> dict[str, str]:
+        headers: dict[str, str] = {}
+        if self.shared_secret:
+            headers["x-mandate-agent-key"] = self.shared_secret
+        return headers
+
     def _post_json(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         url = f"{self.base_url}{path}"
+        headers = self._headers()
         if self._http_client is not None:
-            response = self._http_client.post(url, json=body)
+            response = self._http_client.post(url, json=body, headers=headers)
             response.raise_for_status()
             return response.json()
 
         with httpx.Client(timeout=self.timeout) as client:
-            response = client.post(url, json=body)
+            response = client.post(url, json=body, headers=headers)
             response.raise_for_status()
             return response.json()
 
-    def _build_mock_tx_b64(self, payload: dict[str, Any]) -> str:
+    def _build_mock_tx_b64(self, payload: dict[str, Any], amount_dec: Decimal) -> str:
         agent_pubkey = Pubkey.from_string(payload["agent"])
-        payload_bytes = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-        recent_blockhash = Hash(hashlib.sha256(payload_bytes).digest())
-        ix = Instruction(
-            _MOCK_PROGRAM_ID,
-            payload_bytes,
-            [AccountMeta(agent_pubkey, is_signer=True, is_writable=False)],
+        invoice_id = str(payload["invoice_id"])
+        invoice_hash = hashlib.sha256(invoice_id.encode("utf-8")).digest()
+        base_units = usdc_to_base_units(amount_dec)
+
+        ata_ix = Instruction(
+            ASSOCIATED_TOKEN_PROGRAM_ID,
+            b"\x01",
+            [AccountMeta(_MOCK_FEE_PAYER, is_signer=True, is_writable=True)],
         )
-        msg = MessageV0.try_compile(_MOCK_FEE_PAYER, [ix], [], recent_blockhash)
+        req_data = REQUEST_PAYMENT_DISCRIMINATOR + invoice_hash + struct.pack("<Q", base_units)
+        req_ix = Instruction(
+            resolve_mandate_program_id(),
+            req_data,
+            [
+                AccountMeta(_MOCK_FEE_PAYER, is_signer=True, is_writable=True),
+                AccountMeta(agent_pubkey, is_signer=True, is_writable=False),
+            ],
+        )
+        seed_bytes = f"{payload['agent']}|{invoice_id}|{payload['vendor']}|{base_units}".encode("utf-8")
+        recent_blockhash = Hash(hashlib.sha256(seed_bytes).digest())
+        msg = MessageV0.try_compile(_MOCK_FEE_PAYER, [ata_ix, req_ix], [], recent_blockhash)
+        msg_key = hashlib.sha256(bytes(msg)).hexdigest()
+        _MOCK_BUILDS_BY_MSG_SHA256[msg_key] = {**payload, "amount": amount_dec}
+
         signatures = [Signature.default()] * msg.header.num_required_signatures
         unsigned_vtx = VersionedTransaction.populate(msg, signatures)
         return base64.b64encode(bytes(unsigned_vtx)).decode("ascii")
@@ -182,7 +222,6 @@ class RelayerClient:
             for idx in range(num_required)
         )
         if not has_non_payer_valid_sig:
-            # Fallback check for legacy Transaction if constructed outside VersionedTransaction
             try:
                 legacy_tx = Transaction.from_bytes(raw)
                 legacy_results = legacy_tx.verify_with_results()
@@ -201,15 +240,9 @@ class RelayerClient:
             raise ValueError("Signed transaction is missing a valid agent signature.")
 
     def _extract_mock_payload(self, vtx: VersionedTransaction) -> dict[str, Any]:
-        # Reconstruct unsigned version to match _pending_builds or read instruction bytes directly
-        if vtx.message.instructions:
-            ix_data = bytes(vtx.message.instructions[0].data)
-            try:
-                parsed = json.loads(ix_data.decode("utf-8"))
-                if isinstance(parsed, dict) and "invoice_id" in parsed:
-                    return parsed
-            except Exception:
-                pass
+        msg_key = hashlib.sha256(bytes(vtx.message)).hexdigest()
+        if msg_key in _MOCK_BUILDS_BY_MSG_SHA256:
+            return dict(_MOCK_BUILDS_BY_MSG_SHA256[msg_key])
         return {}
 
     def _evaluate_mock_policy(self, payload: dict[str, Any], mock_signature: str) -> dict[str, Any]:
@@ -218,7 +251,8 @@ class RelayerClient:
 
         invoice_id = str(payload.get("invoice_id", ""))
         vendor = str(payload.get("vendor", ""))
-        amount = float(payload.get("amount", 0.0))
+        raw_amount = payload.get("amount", Decimal("0"))
+        amount = parse_usdc_amount(raw_amount) if raw_amount else Decimal("0")
 
         paid_invoices: set[str] = self.mock_state.setdefault("paid_invoices", set())
         if invoice_id and invoice_id in paid_invoices:
@@ -245,14 +279,20 @@ def build_payment(
     agent: str,
     invoice_id: str,
     vendor: str,
-    amount: float | int | str,
+    amount: Decimal | float | int | str,
     *,
     base_url: str | None = None,
+    shared_secret: str | None = None,
     mock: bool = False,
     http_client: httpx.Client | None = None,
 ) -> str:
     """Convenience wrapper calling ``RelayerClient.build_payment``."""
-    client = RelayerClient(base_url=base_url, mock=mock, http_client=http_client)
+    client = RelayerClient(
+        base_url=base_url,
+        shared_secret=shared_secret,
+        mock=mock,
+        http_client=http_client,
+    )
     return client.build_payment(agent=agent, invoice_id=invoice_id, vendor=vendor, amount=amount)
 
 
@@ -260,6 +300,7 @@ def submit_payment(
     signed_tx_b64: str,
     *,
     base_url: str | None = None,
+    shared_secret: str | None = None,
     mock: bool = False,
     mock_scenario: str | None = None,
     mock_paused: bool = False,
@@ -270,6 +311,7 @@ def submit_payment(
     """Convenience wrapper calling ``RelayerClient.submit_payment``."""
     client = RelayerClient(
         base_url=base_url,
+        shared_secret=shared_secret,
         mock=mock,
         mock_scenario=mock_scenario,
         mock_paused=mock_paused,

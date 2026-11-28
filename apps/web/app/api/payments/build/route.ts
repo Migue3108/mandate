@@ -4,6 +4,7 @@ import {
   buildPaymentTx,
   parsePubkey,
   usdcToBaseUnits,
+  verifyAgentAuth,
 } from "@/lib/server/relayer";
 
 export const runtime = "nodejs";
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
+    verifyAgentAuth(request);
     const body = (await request.json()) as Record<string, unknown>;
     const invoiceId = body.invoice_id;
     if (typeof invoiceId !== "string" || invoiceId.length === 0 || invoiceId.length > 200) {
