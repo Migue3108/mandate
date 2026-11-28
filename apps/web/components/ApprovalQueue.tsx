@@ -23,8 +23,12 @@ export function ApprovalQueue() {
   const {
     payments,
     isOnchain,
+    isDemoMode,
     isLoadingTreasury,
     canSignOnchain,
+    connectedAddress,
+    walletRole,
+    onchainApprover,
     cfoAddress,
     isSubmittingTx,
     approvePayment,
@@ -48,6 +52,8 @@ export function ApprovalQueue() {
     invoiceId: string;
     amountUsdc: number;
     simulated?: boolean;
+    signature?: string;
+    explorerUrl?: string;
     message?: string;
   } | null>(null);
 
@@ -55,10 +61,10 @@ export function ApprovalQueue() {
   const cancelModalBtnRef = useRef<HTMLButtonElement | null>(null);
   const confirmModalBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  // In Demo mode (!isOnchain), allow interactive demonstration without wallet.
-  // In Live on-chain mode (isOnchain), require connected external Phantom wallet.
+  // In Demo mode (isDemoMode), allow interactive demonstration without wallet.
+  // In Live on-chain mode (isOnchain), require connected external Phantom wallet matching company.approver (CFO).
   const requiresWalletForAction = isOnchain && !canSignOnchain;
-  const isSimulatedMode = !isOnchain && !canSignOnchain;
+  const isSimulatedMode = isDemoMode;
 
   const pendingPayments = payments.filter(
     (item) => item.status === "PendingApproval",
@@ -142,10 +148,12 @@ export function ApprovalQueue() {
       invoiceId,
       amountUsdc,
       simulated,
+      signature: simulated ? undefined : res.signature,
+      explorerUrl: simulated ? undefined : res.explorerUrl,
       message:
         res.signature && res.signature !== "SIMULATED_DEMO"
-          ? `Firma confirmada en Solana (${res.signature.slice(0, 8)}…).`
-          : "Pago liberado desde el vault USDC hacia el proveedor.",
+          ? `Transacción gasless confirmada en Solana devnet (${res.signature.slice(0, 8)}…${res.signature.slice(-6)}).`
+          : "Pago liberado desde el vault USDC hacia el proveedor (Modo Demo).",
     });
   }
 
@@ -179,10 +187,12 @@ export function ApprovalQueue() {
       invoiceId,
       amountUsdc,
       simulated,
+      signature: simulated ? undefined : res.signature,
+      explorerUrl: simulated ? undefined : res.explorerUrl,
       message:
         res.signature && res.signature !== "SIMULATED_DEMO"
-          ? `Rechazo firmado en Solana (${res.signature.slice(0, 8)}…).`
-          : `Motivo registrado: ${getRejectReasonLabel(chosenReason)}.`,
+          ? `Rechazo gasless firmado en Solana devnet (${res.signature.slice(0, 8)}…${res.signature.slice(-6)}).`
+          : `Motivo registrado: ${getRejectReasonLabel(chosenReason)} (Modo Demo).`,
     });
   }
 
@@ -231,10 +241,12 @@ export function ApprovalQueue() {
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-medium text-white">
                 {isSubmittingTx
-                  ? "Esperando firma en Phantom…"
+                  ? "Esperando firma en Phantom (sin gas)…"
                   : canSignOnchain
-                    ? "Phantom conectado vía Pollar SIWS"
-                    : "Firma CFO requerida en Phantom"}
+                    ? "CFO conectado en vivo · Firma sin gas (Relayer paga SOL)"
+                    : walletRole === "readonly"
+                      ? "Wallet conectada en modo Solo lectura"
+                      : "Firma del CFO requerida en Phantom"}
               </p>
               <span
                 className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
@@ -244,25 +256,29 @@ export function ApprovalQueue() {
                 }`}
               >
                 {canSignOnchain
-                  ? "LISTO PARA FIRMAR"
-                  : isOnchain
-                    ? "SIN WALLET EXTERNA"
-                    : "MODO DEMO INTERACTIVO"}
+                  ? "ROL: CFO · EN VIVO"
+                  : walletRole === "readonly"
+                    ? "ROL: SOLO LECTURA"
+                    : isOnchain
+                      ? "EN VIVO · SIN WALLET CFO"
+                      : "MODO DEMO INTERACTIVO"}
               </span>
             </div>
             <p className="mt-0.5 text-xs text-white/70">
               {canSignOnchain && cfoAddress
-                ? `Autorizador activo: ${cfoAddress.slice(0, 6)}…${cfoAddress.slice(-6)} · Firma instrucciones Anchor.`
-                : isOnchain
-                  ? "Conecta tu wallet Phantom para autorizar o rechazar facturas retenidas por política."
-                  : "En Modo Demo puedes simular la aprobación o rechazo del CFO, o conectar Phantom vía Pollar SIWS."}
+                ? `CFO activo: ${cfoAddress.slice(0, 4)}…${cfoAddress.slice(-4)} · El relayer patrocina el gas en Solana devnet.`
+                : walletRole === "readonly" && connectedAddress
+                  ? `Conectado como ${connectedAddress.slice(0, 4)}…${connectedAddress.slice(-4)} (Solo lectura). Para aprobar o rechazar en vivo conecta el CFO (${onchainApprover.slice(0, 4)}…${onchainApprover.slice(-4)}).`
+                  : isOnchain
+                    ? `Conecta la wallet Phantom del CFO (${onchainApprover.slice(0, 4)}…${onchainApprover.slice(-4)}) vía Pollar para autorizar o rechazar sin necesitar SOL.`
+                    : "Modo Demo activo: las acciones simulan cambios locales sin enviar transacciones on-chain."}
             </p>
           </div>
         </div>
 
         <div className="shrink-0">
           <ConnectPhantomCta
-            label="Conectar Phantom"
+            label="Conectar wallet"
             onDemoAction={() => {
               const first = pendingPayments[0];
               if (first) {
@@ -311,6 +327,19 @@ export function ApprovalQueue() {
                     ? "Verifica tu conexión con Phantom e inténtalo de nuevo."
                     : "")}
               </p>
+              {feedback.explorerUrl ? (
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <a
+                    href={feedback.explorerUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-glass inline-flex min-h-8 items-center gap-1.5 px-3 py-1 text-xs font-semibold text-white"
+                  >
+                    <span>Ver transacción en Solana Explorer (Devnet)</span>
+                    <span aria-hidden="true">↗</span>
+                  </a>
+                </div>
+              ) : null}
             </div>
             <button
               type="button"
@@ -579,7 +608,9 @@ export function ApprovalQueue() {
                 <p className="mt-2.5 text-center text-xs text-white/70">
                   {requiresWalletForAction ? (
                     <span className="font-medium text-[#FFD085]">
-                      Conecta Phantom arriba para habilitar la firma on-chain de este pago.
+                      {walletRole === "readonly"
+                        ? `Modo Solo lectura: conecta la wallet del CFO (${onchainApprover.slice(0, 4)}…${onchainApprover.slice(-4)}) para habilitar Aprobar/Rechazar.`
+                        : "Conecta la wallet del CFO arriba para habilitar la firma on-chain sin gas de este pago."}
                     </span>
                   ) : isSimulatedMode ? (
                     <span>
@@ -589,7 +620,7 @@ export function ApprovalQueue() {
                     </span>
                   ) : (
                     <span>
-                      Al pulsar se solicitará confirmación antes de firmar con Phantom.
+                      Al pulsar se solicitará confirmación antes de firmar con Phantom (el relayer paga el fee en SOL).
                     </span>
                   )}
                 </p>

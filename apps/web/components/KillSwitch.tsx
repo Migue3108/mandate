@@ -157,7 +157,10 @@ export function KillSwitch() {
   const {
     companyState,
     isOnchain,
+    isDemoMode,
     canSignOnchain,
+    walletRole,
+    onchainApprover,
     isSubmittingTx,
     toggleKillSwitch,
   } = useTreasury();
@@ -168,16 +171,18 @@ export function KillSwitch() {
     type: "success" | "error";
     message: string;
     simulated?: boolean;
+    signature?: string;
+    explorerUrl?: string;
   } | null>(null);
 
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
   const confirmBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  // In Demo mode (!isOnchain), allow interactive demonstration without wallet.
-  // In Live on-chain mode (isOnchain), require connected external Phantom wallet.
+  // In Demo mode (isDemoMode), allow interactive demonstration without wallet.
+  // In Live on-chain mode (isOnchain), require connected external Phantom wallet matching company.approver (CFO).
   const requiresWalletForAction = isOnchain && !canSignOnchain;
-  const isSimulatedMode = !isOnchain && !canSignOnchain;
+  const isSimulatedMode = isDemoMode;
 
   function closeDialog() {
     setPendingAction(null);
@@ -250,6 +255,8 @@ export function KillSwitch() {
     setTxFeedback({
       type: "success",
       simulated,
+      signature: simulated ? undefined : res.signature,
+      explorerUrl: simulated ? undefined : res.explorerUrl,
       message: pendingAction.willPause
         ? `Kill Switch activado: ${pendingAction.targetName} quedó en estado Pausado.`
         : `${pendingAction.targetName} fue reactivado correctamente.`,
@@ -370,21 +377,33 @@ export function KillSwitch() {
             </svg>
             <span>
               {isOnchain ? (
-                <>
-                  Conecta tu wallet <strong>Phantom vía Pollar SIWS</strong> para
-                  firmar instrucciones de Kill Switch on-chain como CFO.
-                </>
+                walletRole === "readonly" ? (
+                  <>
+                    Conectado en modo <strong>Solo lectura</strong>. Solo la
+                    wallet del CFO (
+                    <span className="font-mono">
+                      {onchainApprover.slice(0, 4)}…{onchainApprover.slice(-4)}
+                    </span>
+                    ) puede activar el Kill Switch en vivo.
+                  </>
+                ) : (
+                  <>
+                    Conecta la wallet{" "}
+                    <strong>Phantom del CFO vía Pollar SIWS</strong> para firmar
+                    instrucciones de Kill Switch on-chain sin gas.
+                  </>
+                )
               ) : (
                 <>
-                  Sin wallet Phantom conectada: puedes probar el Kill Switch en{" "}
-                  <strong>Modo Demo (Simulado)</strong> o conectar Phantom vía
-                  Pollar SIWS.
+                  Modo Demo activo: puedes probar el Kill Switch en{" "}
+                  <strong>Modo Demo (Simulado)</strong> o cambiar a{" "}
+                  <strong>En vivo</strong> arriba.
                 </>
               )}
             </span>
           </div>
           <ConnectPhantomCta
-            label="Conectar Phantom"
+            label="Conectar wallet"
             onDemoAction={() =>
               setPendingAction({
                 scope: "company",
@@ -406,11 +425,23 @@ export function KillSwitch() {
           }`}
         >
           <span>{txFeedback.message}</span>
-          {txFeedback.simulated ? (
-            <span className="rounded-full border border-[#55E9AB]/40 bg-[#0B0A10] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#55E9AB]">
-              Simulado
-            </span>
-          ) : null}
+          <div className="flex items-center gap-2">
+            {txFeedback.explorerUrl ? (
+              <a
+                href={txFeedback.explorerUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-glass inline-flex min-h-7 items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white"
+              >
+                <span>Explorer Devnet ↗</span>
+              </a>
+            ) : null}
+            {txFeedback.simulated ? (
+              <span className="rounded-full border border-[#55E9AB]/40 bg-[#0B0A10] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#55E9AB]">
+                Simulado
+              </span>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
@@ -427,7 +458,9 @@ export function KillSwitch() {
             disabled={requiresWalletForAction || isSubmittingTx}
             disabledReason={
               requiresWalletForAction
-                ? "Requiere conectar Phantom para firmar on-chain"
+                ? walletRole === "readonly"
+                  ? "Solo lectura: requiere wallet del CFO"
+                  : "Requiere conectar wallet del CFO para firmar en vivo"
                 : undefined
             }
             isSimulatedMode={isSimulatedMode}
@@ -452,7 +485,9 @@ export function KillSwitch() {
                 disabled={requiresWalletForAction || isSubmittingTx}
                 disabledReason={
                   requiresWalletForAction
-                    ? "Requiere conectar Phantom para firmar on-chain"
+                    ? walletRole === "readonly"
+                      ? "Solo lectura: requiere wallet del CFO"
+                      : "Requiere conectar wallet del CFO para firmar en vivo"
                     : undefined
                 }
                 isSimulatedMode={isSimulatedMode}
@@ -495,7 +530,9 @@ export function KillSwitch() {
                   disabled={requiresWalletForAction || isSubmittingTx}
                   disabledReason={
                     requiresWalletForAction
-                      ? "Requiere conectar Phantom para firmar on-chain"
+                      ? walletRole === "readonly"
+                        ? "Solo lectura: requiere wallet del CFO"
+                        : "Requiere conectar wallet del CFO para firmar en vivo"
                       : undefined
                   }
                   isSimulatedMode={isSimulatedMode}

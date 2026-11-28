@@ -19,9 +19,14 @@ import {
   DEFAULT_USDC_MINT,
   RelayerError,
   getConnection,
+  loadRelayerKeypair,
   requireExpectedCompanyPda,
   requireProgram,
 } from "./relayer";
+import {
+  CfoValidationError,
+  validateCfoTransaction,
+} from "./cfo-tx-validator";
 import { createSnapshotCache } from "./snapshot-cache";
 
 const USDC_DECIMALS = 6;
@@ -62,9 +67,29 @@ function pascalEnum<T extends string>(obj: unknown, fallback: T): T {
   return fallback;
 }
 
+const KNOWN_VENDOR_LABELS: Readonly<Record<string, string>> = {
+  Ad1ok6F89pS9NofRZXqvVVDGGfRqz91eQ2eYd5BSrhwQ: "Cloud Services",
+  FC8ueYvLoymAH5Nyy7PE4Eacr5JXZmJBtcXve6ZubWUc: "Hosting",
+  "3wLJEEs9VjtRzjnJrbVAmScc1AP6QMPsseuMGpepAKDS": "Hardware Corp",
+  DG1AJhwfjcKssQXPPb3DGETBUjdPQTtMtTX6RBYJ7tub: "Consultoría TI",
+  "4omWkvLXh6fvURUyLK25ZNQVU1cgsDG2nyddrqMAzgkU": "Atacante (Prompt Injection)",
+};
+
+const KNOWN_INVOICE_IDS_BY_PREFIX: Readonly<Record<string, string>> = {
+  "9B3CF2D3": "INV-2026-001",
+  "9D005C9C": "INV-2026-003",
+  "31EEFD72": "INV-2026-004",
+  "23874957": "INV-2026-005",
+};
+
 function invoiceHex(hash: number[] | Uint8Array): string {
   const hex = Buffer.from(hash).toString("hex").slice(0, 8).toUpperCase();
-  return `FAC-${hex}`;
+  return KNOWN_INVOICE_IDS_BY_PREFIX[hex] ?? `FAC-${hex}`;
+}
+
+function resolveVendorLabel(vendorPubkey: PublicKey): string {
+  const b58 = vendorPubkey.toBase58();
+  return KNOWN_VENDOR_LABELS[b58] ?? `Proveedor ${shortenKey(b58)}`;
 }
 
 export interface TreasurySnapshot {
@@ -273,13 +298,13 @@ async function loadOnchainTreasuryUncached(): Promise<TreasurySnapshot> {
         departmentId: deptKey,
         departmentName:
           deptNameByKey.get(deptKey) ?? shortenKey(r.account.department),
-        vendorName: `Proveedor ${shortenKey(r.account.vendor)}`,
+        vendorName: resolveVendorLabel(r.account.vendor),
         vendorWalletMock: shortenKey(r.account.vendor),
         vendorAddress: r.account.vendor.toBase58(),
         amountUsdc: toUsdc(r.account.amount),
         status,
         reason: reason === "None" ? undefined : reason,
-        description: `Solicitud on-chain (${shortenKey(r.publicKey)}) hacia ${r.account.vendor.toBase58()}`,
+        description: `Solicitud on-chain (${shortenKey(r.publicKey)}) hacia ${resolveVendorLabel(r.account.vendor)} (${r.account.vendor.toBase58()})`,
         createdAt: createdAtIso,
         txSignatureMock: shortenKey(r.publicKey),
       };
@@ -313,21 +338,40 @@ export interface BuildCfoTxInput {
 }
 
 /**
- * Builds an UNSIGNED transaction (feePayer = approver) for:
- * - approve_payment()
+ * Builds an UNSIGNED gasless CFO transaction (`feePayer = relayer.publicKey`) for:
+ * - approve_payment() (if vendor ATA is missing on-chain, the relayer pre-creates it in a separate tx)
  * - reject_payment()
  * - set_paused(target, paused)
+ *
+ * The CFO partially signs the returned transaction with Phantom via Pollar (`signSolanaTransaction`),
+ * and submits it to `POST /api/cfo/submit` where the relayer validates and co-signs as `feePayer`.
  */
 export async function buildCfoTx(input: BuildCfoTxInput): Promise<string> {
   const connection = getConnection();
   const program = requireProgram(connection);
+  const relayer = loadRelayerKeypair();
+  const expectedCompany = requireExpectedCompanyPda(program.programId);
   const accountsNs = program.account as Record<
     string,
     {
       fetch: (pk: PublicKey) => Promise<unknown>;
+      fetchNullable: (pk: PublicKey) => Promise<unknown>;
       all: () => Promise<RawAccount<unknown>[]>;
     }
   >;
+
+  const compAcc = (await accountsNs.company.fetchNullable(
+    expectedCompany,
+  )) as CompanyAccount | null;
+  if (!compAcc) {
+    throw new RelayerError(503, "Cuenta Company esperada no inicializada on-chain");
+  }
+  if (!compAcc.approver.equals(input.approver)) {
+    throw new RelayerError(
+      403,
+      "Solo la wallet del CFO (approver on-chain) puede construir esta transacción",
+    );
+  }
 
   const ixs: TransactionInstruction[] = [];
 
@@ -335,24 +379,46 @@ export async function buildCfoTx(input: BuildCfoTxInput): Promise<string> {
     if (!input.paymentRequest) {
       throw new RelayerError(400, "paymentRequest requerido para approve");
     }
-    const reqAcc = (await accountsNs.paymentRequest.fetch(
+    const reqAcc = (await accountsNs.paymentRequest.fetchNullable(
       input.paymentRequest,
-    )) as PaymentRequestAccount;
-    const compAcc = (await accountsNs.company.fetch(
-      reqAcc.company,
-    )) as CompanyAccount;
-    const mint = compAcc.usdcMint ?? new PublicKey(process.env.USDC_MINT ?? DEFAULT_USDC_MINT);
+    )) as PaymentRequestAccount | null;
+    if (!reqAcc || !reqAcc.company.equals(expectedCompany)) {
+      throw new RelayerError(404, "Solicitud de pago no encontrada para la empresa activa");
+    }
+    const reqStatus = pascalEnum<PaymentStatus>(reqAcc.status, "PendingApproval");
+    if (reqStatus !== "PendingApproval") {
+      throw new RelayerError(409, "Esta solicitud de pago ya fue resuelta on-chain");
+    }
+
+    const mint =
+      compAcc.usdcMint ??
+      new PublicKey(process.env.USDC_MINT ?? DEFAULT_USDC_MINT);
     const vendorToken = getAssociatedTokenAddressSync(mint, reqAcc.vendor, true);
 
-    // F-08.2: Ensure vendor ATA exists before approve_payment executes transfer_from_vault.
-    ixs.push(
-      createAssociatedTokenAccountIdempotentInstruction(
-        input.approver,
-        vendorToken,
-        reqAcc.vendor,
-        mint,
-      ),
-    );
+    // Ensure vendor ATA exists on-chain BEFORE building the CFO tx so the CFO tx
+    // contains strictly 1 Mandate instruction (`approve_payment`) without extra ATA instructions.
+    const vendorAtaInfo = await connection.getAccountInfo(vendorToken, "confirmed");
+    if (!vendorAtaInfo) {
+      const ataTx = new Transaction().add(
+        createAssociatedTokenAccountIdempotentInstruction(
+          relayer.publicKey,
+          vendorToken,
+          reqAcc.vendor,
+          mint,
+        ),
+      );
+      const latestForAta = await connection.getLatestBlockhash("confirmed");
+      ataTx.feePayer = relayer.publicKey;
+      ataTx.recentBlockhash = latestForAta.blockhash;
+      ataTx.sign(relayer);
+      const ataSig = await connection.sendRawTransaction(ataTx.serialize(), {
+        skipPreflight: false,
+      });
+      await connection.confirmTransaction(
+        { signature: ataSig, ...latestForAta },
+        "confirmed",
+      );
+    }
 
     const approveIx = await program.methods
       .approvePayment()
@@ -373,9 +439,16 @@ export async function buildCfoTx(input: BuildCfoTxInput): Promise<string> {
     if (!input.paymentRequest) {
       throw new RelayerError(400, "paymentRequest requerido para reject");
     }
-    const reqAcc = (await accountsNs.paymentRequest.fetch(
+    const reqAcc = (await accountsNs.paymentRequest.fetchNullable(
       input.paymentRequest,
-    )) as PaymentRequestAccount;
+    )) as PaymentRequestAccount | null;
+    if (!reqAcc || !reqAcc.company.equals(expectedCompany)) {
+      throw new RelayerError(404, "Solicitud de pago no encontrada para la empresa activa");
+    }
+    const reqStatus = pascalEnum<PaymentStatus>(reqAcc.status, "PendingApproval");
+    if (reqStatus !== "PendingApproval") {
+      throw new RelayerError(409, "Esta solicitud de pago ya fue resuelta on-chain");
+    }
 
     const rejectIx = await program.methods
       .rejectPayment()
@@ -400,7 +473,7 @@ export async function buildCfoTx(input: BuildCfoTxInput): Promise<string> {
     let targetEnum: Record<string, Record<string, never>>;
 
     if (input.target.scope === "company") {
-      companyKey = input.target.account ?? requireExpectedCompanyPda(program.programId);
+      companyKey = expectedCompany;
       targetEnum = { company: {} };
     } else if (input.target.scope === "department") {
       if (!input.target.account) {
@@ -442,7 +515,7 @@ export async function buildCfoTx(input: BuildCfoTxInput): Promise<string> {
 
   const { blockhash } = await connection.getLatestBlockhash("confirmed");
   const tx = new Transaction({
-    feePayer: input.approver,
+    feePayer: relayer.publicKey,
     recentBlockhash: blockhash,
   });
   tx.add(...ixs);
@@ -450,4 +523,94 @@ export async function buildCfoTx(input: BuildCfoTxInput): Promise<string> {
   return tx
     .serialize({ requireAllSignatures: false, verifySignatures: false })
     .toString("base64");
+}
+
+export interface SubmitCfoTxResult {
+  signature: string;
+  action: string;
+}
+
+/**
+ * Validates a partially-signed CFO transaction, verifies recentBlockhash on-chain,
+ * co-signs with the relayer keypair as feePayer, submits and confirms on Solana,
+ * and invalidates the treasury snapshot cache.
+ */
+export async function submitCfoTx(txBase64: string): Promise<SubmitCfoTxResult> {
+  const connection = getConnection();
+  const program = requireProgram(connection);
+  const relayer = loadRelayerKeypair();
+  const expectedCompany = requireExpectedCompanyPda(program.programId);
+
+  const accountsNs = program.account as Record<
+    string,
+    {
+      fetchNullable: (pk: PublicKey) => Promise<unknown>;
+    }
+  >;
+  const companyAcc = (await accountsNs.company.fetchNullable(
+    expectedCompany,
+  )) as CompanyAccount | null;
+  if (!companyAcc) {
+    throw new RelayerError(503, "Cuenta Company esperada no inicializada on-chain");
+  }
+
+  let validated;
+  try {
+    validated = validateCfoTransaction({
+      txBase64,
+      relayerPubkey: relayer.publicKey,
+      expectedApprover: companyAcc.approver,
+      expectedCompany,
+      programId: program.programId,
+    });
+  } catch (err) {
+    if (err instanceof CfoValidationError) {
+      throw new RelayerError(err.status, err.message);
+    }
+    throw err;
+  }
+
+  const isBlockhashValid = await connection.isBlockhashValid(
+    validated.recentBlockhash,
+    { commitment: "confirmed" },
+  );
+  if (!isBlockhashValid.value) {
+    throw new RelayerError(
+      400,
+      "El blockhash de la transacción expiró. Por favor vuelve a intentar la firma.",
+    );
+  }
+
+  validated.tx.partialSign(relayer);
+
+  let signature: string;
+  try {
+    signature = await connection.sendRawTransaction(validated.tx.serialize(), {
+      skipPreflight: false,
+    });
+    const latest = await connection.getLatestBlockhash("confirmed");
+    const confirmation = await connection.confirmTransaction(
+      { signature, ...latest },
+      "confirmed",
+    );
+    if (confirmation.value.err) {
+      throw new RelayerError(
+        422,
+        "La transacción fue rechazada por el programa en Solana (¿la solicitud ya fue resuelta?)",
+      );
+    }
+  } catch (err) {
+    if (err instanceof RelayerError) throw err;
+    throw new RelayerError(
+      422,
+      "No se pudo confirmar la transacción en Solana devnet. Verifica que la solicitud siga pendiente.",
+    );
+  } finally {
+    invalidateTreasuryCache();
+  }
+
+  return {
+    signature,
+    action: validated.instructionName,
+  };
 }

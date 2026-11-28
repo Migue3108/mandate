@@ -2,14 +2,49 @@
 
 import { usePollar } from "@pollar/react";
 import { POLLAR_ENABLED } from "@/components/PollarShell";
+import { useTreasury } from "@/components/TreasuryProvider";
 
 function shorten(address: string): string {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
 }
 
-function PollarWalletButton({ label = "Conectar Phantom" }: { label?: string }) {
+function ModeTogglePill() {
+  const { isDemoMode, setDemoMode } = useTreasury();
+
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={isDemoMode}
+      onClick={() => setDemoMode(!isDemoMode)}
+      title={
+        isDemoMode
+          ? "Modo Demo activo (simulación local). Pulsa para volver a Modo en vivo (Solana devnet)."
+          : "Modo en vivo activo (Solana devnet). Pulsa para cambiar a Modo Demo."
+      }
+      className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 py-1.5 font-mono text-[11px] font-semibold whitespace-nowrap transition-colors sm:min-h-9 ${
+        isDemoMode
+          ? "border-[#FFB547]/50 bg-[#FFB547]/15 text-[#FFD085] hover:bg-[#FFB547]/25"
+          : "border-[#55E9AB]/40 bg-[#55E9AB]/12 text-[#55E9AB] hover:bg-[#55E9AB]/20"
+      }`}
+    >
+      <span
+        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+          isDemoMode
+            ? "bg-[#FFB547]"
+            : "animate-pulse bg-[#55E9AB] shadow-[0_0_6px_#55E9AB]"
+        }`}
+        aria-hidden="true"
+      />
+      <span>{isDemoMode ? "Modo Demo" : "En vivo"}</span>
+    </button>
+  );
+}
+
+function PollarWalletButton({ label = "Conectar wallet" }: { label?: string }) {
   const { wallet, wallets, isAuthenticated, openLoginModal, logout } =
     usePollar();
+  const { onchainApprover } = useTreasury();
 
   const solanaWallet =
     wallets?.find((w) => w.chain === "SOLANA") ??
@@ -18,22 +53,36 @@ function PollarWalletButton({ label = "Conectar Phantom" }: { label?: string }) 
   if (isAuthenticated && (solanaWallet || wallet)) {
     const addr = solanaWallet?.address ?? wallet?.address ?? "";
     const isExternal = solanaWallet?.custody === "external";
+    const isCfoRole = Boolean(
+      isExternal && addr && onchainApprover && addr === onchainApprover,
+    );
+    const roleLabel = isCfoRole ? "CFO" : "Solo lectura";
+
     return (
       <button
         type="button"
         onClick={logout}
-        className="btn-glass inline-flex min-h-[44px] shrink-0 items-center gap-2 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-white sm:min-h-9"
-        aria-label={`Wallet conectada ${addr}. Pulsa para cerrar sesión`}
-        title="Cerrar sesión de wallet"
+        className="btn-glass inline-flex min-h-[44px] shrink-0 items-center gap-2 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-white sm:min-h-9 sm:px-3"
+        aria-label={`Wallet conectada ${addr} (${roleLabel}). Pulsa para cerrar sesión`}
+        title={`Conectado: ${addr} · Rol: ${roleLabel} (pulsa para salir)`}
       >
         <span
           className={`h-2 w-2 shrink-0 rounded-full ${
-            isExternal ? "bg-[#55E9AB]" : "bg-[#9945FF]"
+            isCfoRole ? "bg-[#55E9AB]" : "bg-[#FFB547]"
           }`}
           aria-hidden="true"
         />
         <span className="font-mono">{shorten(addr)}</span>
-        <span className="text-white/70">· Salir</span>
+        <span
+          className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
+            isCfoRole
+              ? "border border-[#55E9AB]/40 bg-[#55E9AB]/20 text-[#55E9AB]"
+              : "border border-[#FFB547]/40 bg-[#FFB547]/20 text-[#FFD085]"
+          }`}
+        >
+          {roleLabel}
+        </span>
+        <span className="hidden text-white/70 sm:inline">· Salir</span>
       </button>
     );
   }
@@ -42,7 +91,7 @@ function PollarWalletButton({ label = "Conectar Phantom" }: { label?: string }) 
     <button
       type="button"
       onClick={openLoginModal}
-      aria-label="Conectar wallet Phantom mediante Pollar SIWS"
+      aria-label="Conectar wallet mediante Pollar (Phantom SIWS o correo)"
       className="btn-pill-white inline-flex min-h-[44px] shrink-0 items-center gap-2 py-1.5 pr-1.5 pl-3 text-xs font-semibold whitespace-nowrap sm:min-h-9 sm:pl-3.5"
     >
       <span>{label}</span>
@@ -68,7 +117,13 @@ function PollarWalletButton({ label = "Conectar Phantom" }: { label?: string }) 
   );
 }
 
-export function WalletButton({ label }: { label?: string }) {
+export function WalletButton({
+  label = "Conectar wallet",
+  showModeToggle = true,
+}: {
+  label?: string;
+  showModeToggle?: boolean;
+}) {
   if (!POLLAR_ENABLED) {
     return (
       <span
@@ -76,19 +131,23 @@ export function WalletButton({ label }: { label?: string }) {
         title="Modo demostración local activo"
       >
         <span
-          className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#55E9AB]"
+          className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#FFB547]"
           aria-hidden="true"
         />
-        <span className="sm:hidden">Demo</span>
-        <span className="hidden sm:inline">Modo Demo</span>
+        <span>Modo Demo</span>
       </span>
     );
   }
-  return <PollarWalletButton label={label} />;
+  return (
+    <div className="inline-flex items-center gap-1.5 sm:gap-2">
+      {showModeToggle ? <ModeTogglePill /> : null}
+      <PollarWalletButton label={label} />
+    </div>
+  );
 }
 
 export function ConnectPhantomCta({
-  label = "Conectar Phantom",
+  label = "Conectar wallet",
   onDemoAction,
 }: {
   label?: string;
