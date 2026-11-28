@@ -11,12 +11,23 @@ function shorten(address: string): string {
 }
 
 function PollarWalletButton() {
-  const { wallet, isAuthenticated, openLoginModal, logout } = usePollar();
+  const { wallet, wallets, isAuthenticated, openLoginModal, logout } =
+    usePollar();
 
-  if (isAuthenticated && wallet) {
+  const solanaWallet =
+    wallets?.find((w) => w.chain === "SOLANA") ??
+    (wallet && (wallet as { chain?: string }).chain === "SOLANA" ? wallet : null);
+
+  if (isAuthenticated && (solanaWallet || wallet)) {
+    const addr = solanaWallet?.address ?? wallet?.address ?? "";
     return (
-      <button type="button" onClick={logout} className={btn} title="Cerrar sesión">
-        {shorten(wallet.address)} · Salir
+      <button
+        type="button"
+        onClick={logout}
+        className={btn}
+        title="Cerrar sesión"
+      >
+        {shorten(addr)} · Salir
       </button>
     );
   }
@@ -27,7 +38,7 @@ function PollarWalletButton() {
       onClick={openLoginModal}
       className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700"
     >
-      Conectar
+      Conectar Phantom
     </button>
   );
 }

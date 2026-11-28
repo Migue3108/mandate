@@ -8,7 +8,7 @@ import { useTreasury } from "@/components/TreasuryProvider";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { pendingCount, resetMockData } = useTreasury();
+  const { pendingCount, isOnchain, resetMockData } = useTreasury();
 
   const isDashboard = pathname === "/";
   const isApprove = pathname === "/aprobar";
@@ -32,7 +32,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
             </Link>
             <span className="hidden rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 sm:inline-flex">
-              Datos mock · Sin conexión on-chain
+              {isOnchain
+                ? "Conectado a Solana Devnet"
+                : "Datos mock · Sin conexión on-chain"}
             </span>
           </div>
 
@@ -73,7 +75,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               onClick={resetMockData}
               className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
             >
-              Reiniciar demo
+              {isOnchain ? "Refrescar" : "Reiniciar demo"}
             </button>
             <WalletButton />
           </div>
