@@ -34,8 +34,15 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     DEFAULT_SOLANA_RPC_URL;
 
   return (
-    <html lang="es" className={`${geistSans.variable} ${geistMono.variable} dark`}>
-      <body className="min-h-screen bg-[#0B0A10] text-white antialiased selection:bg-[#9945FF]/40 selection:text-white">
+    <html
+      lang="es"
+      suppressHydrationWarning
+      className={`${geistSans.variable} ${geistMono.variable} dark`}
+    >
+      <body
+        suppressHydrationWarning
+        className="min-h-screen bg-[#0B0A10] text-white antialiased selection:bg-[#9945FF]/40 selection:text-white"
+      >
         <PollarShell>
           <TreasuryProvider rpcUrl={solanaRpcUrl}>
             <AppShell>{children}</AppShell>
