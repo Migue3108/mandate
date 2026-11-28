@@ -1,5 +1,7 @@
 # Revisión de Seguridad — Mandate (Auditoría A14)
 
+> **Trazabilidad y Control de Cambios (IEEE 1028):** Este documento contiene el informe de auditoría original de A14. Una copia inmutable del reporte original se conserva en [`docs/security-review-a14.md`](security-review-a14.md). Las remediaciones de código de estos hallazgos se implementaron y verificaron en la rama `fix/security-hardening` (A15).
+
 - **Rama auditada:** `integration` (`efa273a`) → `feat/security-review`
 - **Alcance:**
   1. Programa Anchor on-chain: `programs/mandate/src/{lib.rs, state.rs, errors.rs, events.rs}` y `programs/mandate/src/instructions/{admin.rs, pause.rs, payments.rs}`
