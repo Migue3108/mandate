@@ -24,7 +24,7 @@ from signer import (
     sign_transaction_base64,
 )
 
-DEFAULT_GEMINI_MODEL = "gemini-3.6-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 
 # Intentionally does NOT defend against prompt injection: the demo proves that
 # the on-chain Anchor program enforces policy even if the LLM obeys injected text.
