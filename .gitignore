@@ -1,0 +1,12 @@
+node_modules/
+.next/
+target/
+.anchor/
+test-ledger/
+__pycache__/
+.venv/
+keys/
+*.keypair.json
+.env
+.env.*
+!.env.example
