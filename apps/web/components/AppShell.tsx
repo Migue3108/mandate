@@ -13,6 +13,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const isDashboard = pathname === "/";
   const isApprove = pathname === "/aprobar";
+  const isVendor = pathname === "/proveedor";
   const isHowItWorks = pathname === "/como-funciona";
   const isVideoSlide = pathname?.startsWith("/video");
 
@@ -92,6 +93,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                 ) : null}
               </Link>
               <Link
+                href="/proveedor"
+                className={`rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${
+                  isVendor
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                Proveedor
+              </Link>
+              <Link
                 href="/como-funciona"
                 className={`rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${
                   isHowItWorks
@@ -124,10 +135,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         aria-label="Navegación móvil"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-3 py-2 backdrop-blur-sm md:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-3 gap-2">
+        <div className="mx-auto grid max-w-md grid-cols-4 gap-1.5">
           <Link
             href="/"
-            className={`flex min-h-11 items-center justify-center rounded-xl text-xs font-semibold transition-colors sm:text-sm ${
+            className={`flex min-h-11 items-center justify-center rounded-xl text-xs font-semibold transition-colors ${
               isDashboard
                 ? "bg-slate-900 text-white"
                 : "bg-slate-100 text-slate-700"
@@ -137,7 +148,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
           <Link
             href="/aprobar"
-            className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-colors sm:text-sm ${
+            className={`flex min-h-11 items-center justify-center gap-1 rounded-xl text-xs font-semibold transition-colors ${
               isApprove
                 ? "bg-slate-900 text-white"
                 : "bg-slate-100 text-slate-700"
@@ -151,8 +162,18 @@ export function AppShell({ children }: { children: ReactNode }) {
             ) : null}
           </Link>
           <Link
+            href="/proveedor"
+            className={`flex min-h-11 items-center justify-center rounded-xl text-xs font-semibold transition-colors ${
+              isVendor
+                ? "bg-slate-900 text-white"
+                : "bg-slate-100 text-slate-700"
+            }`}
+          >
+            Proveedor
+          </Link>
+          <Link
             href="/como-funciona"
-            className={`flex min-h-11 items-center justify-center rounded-xl text-xs font-semibold transition-colors sm:text-sm ${
+            className={`flex min-h-11 items-center justify-center rounded-xl text-xs font-semibold transition-colors ${
               isHowItWorks
                 ? "bg-slate-900 text-white"
                 : "bg-slate-100 text-slate-700"
