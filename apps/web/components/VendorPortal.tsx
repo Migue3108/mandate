@@ -536,7 +536,20 @@ function VendorPortalActive() {
         </div>
       </section>
 
-      {rampOpen ? <RampWidget onClose={() => setRampOpen(false)} /> : null}
+      {rampOpen ? (
+        <RampWidget
+          onClose={() => setRampOpen(false)}
+          {...({
+            initial: {
+              direction: "sell",
+              country: "MX",
+              fiat: "MXN",
+              asset: "USDC",
+            },
+            language: "es",
+          } as Record<string, unknown>)}
+        />
+      ) : null}
     </div>
   );
 }
