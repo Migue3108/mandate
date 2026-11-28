@@ -30,13 +30,15 @@ export const PAYMENT_STATUS_META: Record<
   },
 };
 
-export const REJECT_REASON_LABELS: Record<RejectReason, string> = {
+export const REJECT_REASON_LABELS: Record<Exclude<RejectReason, "None">, string> = {
   VendorNotAllowed: "Proveedor no autorizado",
   OverPerTxLimit: "Excede límite por transacción",
   OverDailyLimit: "Excede límite diario",
   OutsideHours: "Fuera de horario operativo",
   Paused: "Política o entidad pausada",
   InsufficientBudget: "Presupuesto insuficiente",
+  InsufficientFunds: "Fondos insuficientes en el vault",
+  RejectedByApprover: "Rechazado por el CFO",
 };
 
 const usdcFormatter = new Intl.NumberFormat("es-MX", {
@@ -62,7 +64,7 @@ export function formatTimestamp(isoString: string): string {
 }
 
 export function getRejectReasonLabel(reason?: RejectReason): string {
-  return reason ? REJECT_REASON_LABELS[reason] : "—";
+  return reason && reason !== "None" ? REJECT_REASON_LABELS[reason] : "—";
 }
 
 export const INITIAL_COMPANY_STATE: CompanyControlState = {
