@@ -33,7 +33,7 @@ export function CfoDashboard() {
   ).length;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 overflow-x-clip">
       {/* Hero Banner — Solana.com Dark Editorial Language */}
       <section className="surface-card relative overflow-hidden p-6 sm:p-8 lg:p-10">
         <div

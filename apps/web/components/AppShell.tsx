@@ -146,7 +146,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   ];
 
   return (
-    <div className="relative min-h-screen bg-[#0B0A10] text-white">
+    <div className="relative min-h-screen w-full overflow-x-clip bg-[#0B0A10] text-white">
       {/* Skip to main content for keyboard accessibility */}
       <a
         href="#main-content"
@@ -160,8 +160,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[420px] overflow-hidden"
         aria-hidden="true"
       >
-        <div className="absolute -top-40 left-1/4 h-96 w-96 rounded-full bg-[#9945FF]/15 blur-[130px]" />
-        <div className="absolute -top-32 right-1/4 h-80 w-80 rounded-full bg-[#55E9AB]/10 blur-[120px]" />
+        <div className="absolute -top-40 left-0 h-80 w-72 rounded-full bg-[#9945FF]/15 blur-[110px]" />
+        <div className="absolute -top-32 right-0 h-72 w-72 rounded-full bg-[#55E9AB]/10 blur-[100px]" />
       </div>
 
       {/* Fixed 56px Header with glass blur */}
@@ -380,7 +380,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Main Content: bottom padding clears 72px bottom nav + safe-area-inset-bottom */}
       <main
         id="main-content"
-        className="mx-auto max-w-7xl px-3.5 pt-20 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 md:pt-22 lg:pb-16"
+        className="mx-auto max-w-7xl overflow-x-clip px-3.5 pt-20 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 md:pt-22 lg:pb-16"
       >
         {children}
       </main>

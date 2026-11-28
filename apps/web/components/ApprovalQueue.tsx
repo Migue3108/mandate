@@ -76,7 +76,11 @@ export function ApprovalQueue() {
   useEffect(() => {
     if (!confirmDecision) return;
     const focusTimer = window.setTimeout(() => {
-      confirmModalBtnRef.current?.focus();
+      if (confirmDecision.action === "reject") {
+        cancelModalBtnRef.current?.focus();
+      } else {
+        confirmModalBtnRef.current?.focus();
+      }
     }, 10);
 
     function onKeyDown(e: KeyboardEvent) {
@@ -633,8 +637,8 @@ export function ApprovalQueue() {
               className="mt-3 text-sm leading-relaxed text-white/75"
             >
               {confirmDecision.action === "approve"
-                ? `Se liberarán ${formatUsdc(confirmDecision.amountUsdc)} desde el vault USDC hacia ${confirmDecision.vendorName}.`
-                : `La factura de ${confirmDecision.vendorName} quedará marcada como Rechazada con motivo "${getRejectReasonLabel(confirmDecision.reason ?? "RejectedByApprover")}".`}
+                ? `Se liberarán ${formatUsdc(confirmDecision.amountUsdc)} desde el vault USDC hacia ${confirmDecision.vendorName.replace(/\.$/, "")}.`
+                : `La factura de ${confirmDecision.vendorName.replace(/\.$/, "")} quedará marcada como Rechazada con motivo "${getRejectReasonLabel(confirmDecision.reason ?? "RejectedByApprover")}".`}
             </p>
 
             <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
