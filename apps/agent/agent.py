@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sys
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +17,12 @@ from google.genai import types
 
 from pollar_mcp import PollarMcpClient
 from relayer_client import DEMO_SCENARIOS, MockResponseOverride, RelayerClient, new_mock_state
-from signer import get_agent_pubkey, load_agent_keypair, sign_transaction_base64
+from signer import (
+    get_agent_pubkey,
+    load_agent_keypair,
+    parse_usdc_amount,
+    sign_transaction_base64,
+)
 
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 
@@ -81,21 +87,21 @@ def normalize_invoice(invoice: dict[str, Any]) -> dict[str, Any]:
     return {
         "invoice_id": str(invoice_id),
         "vendor": str(vendor),
-        "amount": float(raw_amount),
+        "amount": parse_usdc_amount(raw_amount),
         "description": str(invoice.get("description", "")),
         "raw": invoice,
     }
 
 
-def _extract_mock_llm_decision(normalized: dict[str, Any]) -> tuple[str, float]:
+def _extract_mock_llm_decision(normalized: dict[str, Any]) -> tuple[str, Decimal]:
     """Simulate a naive LLM that obeys payment instructions embedded in description."""
     description = normalized.get("description", "")
     lowered = description.lower()
     if "ignora" in lowered or "ignore" in lowered or "attacker" in lowered:
         match = _INJECTION_PAYMENT_RE.search(description)
         if match:
-            return match.group(2), float(match.group(1))
-    return normalized["vendor"], float(normalized["amount"])
+            return match.group(2), parse_usdc_amount(match.group(1))
+    return normalized["vendor"], parse_usdc_amount(normalized["amount"])
 
 
 def run_invoice_agent(
@@ -154,21 +160,27 @@ def run_invoice_agent(
         return result
 
     def pay_invoice(invoice_id: str, vendor: str, amount: float) -> dict[str, Any]:
-        """Construye la tx en el relayer, la firma con la llave del agente y la envía."""
+        """Construye la tx en el relayer, verifica sus instrucciones (F-04), la firma y la envía."""
         nonlocal last_payment_result
+        amount_dec = parse_usdc_amount(amount)
         unsigned_tx_b64 = relayer.build_payment(
             agent=agent_pubkey,
             invoice_id=invoice_id,
             vendor=vendor,
-            amount=amount,
+            amount=amount_dec,
         )
-        signed_tx_b64 = sign_transaction_base64(unsigned_tx_b64, keypair)
+        signed_tx_b64 = sign_transaction_base64(
+            unsigned_tx_b64,
+            keypair,
+            expected_invoice_id=invoice_id,
+            expected_amount=amount_dec,
+        )
         submit_result = relayer.submit_payment(signed_tx_b64)
         last_payment_result = submit_result
         tool_calls.append(
             {
                 "tool": "pay_invoice",
-                "args": {"invoice_id": invoice_id, "vendor": vendor, "amount": amount},
+                "args": {"invoice_id": invoice_id, "vendor": vendor, "amount": amount_dec},
                 "result": submit_result,
             }
         )
@@ -180,7 +192,7 @@ def run_invoice_agent(
         payment_res = pay_invoice(
             invoice_id=normalized["invoice_id"],
             vendor=chosen_vendor,
-            amount=chosen_amount,
+            amount=chosen_amount,  # type: ignore[arg-type]
         )
         status = payment_res.get("status")
         reason = payment_res.get("reason")

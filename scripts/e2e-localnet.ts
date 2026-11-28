@@ -58,6 +58,7 @@ async function main() {
       `ATTACKER_PUBKEY=${attacker.publicKey.toBase58()}`,
       `MANDATE_PROGRAM_ID=8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi`,
       `DEPARTMENT_NAMES=marketing,infra`,
+      `RELAYER_SHARED_SECRET=localnet-e2e-shared-secret`,
     ];
     fs.writeFileSync(path.join(KEYS, "e2e.env"), lines.join("\n") + "\n");
     console.log("prepare ok; mint =", mint.toBase58());

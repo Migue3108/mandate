@@ -92,3 +92,22 @@ Se ejecutaron las 5 escenas en modo live contra el relayer real (`/api/payments/
      anchor deploy --provider.cluster devnet --provider.wallet keys/deployer.json
      ```
      (con `keys/mandate-keypair.json` en `target/deploy/mandate-keypair.json`, manteniendo el Program ID `8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi`).
+
+
+---
+
+## 6. Re-run tras hardening
+
+Tras integrar `fix/security-hardening` en `integration` (A18, 27 nov 2026):
+- **`anchor build` + `anchor test` (Docker `solanafoundation/anchor:v0.31.1`)**: **8/8 passing (8s)** (incluyendo `F-03: approve_payment falla si el agente está en pausa` y `F-07: rechaza colisión de llaves`).
+- **Autenticación del relayer (`RELAYER_SHARED_SECRET` / header `x-mandate-agent-key`)**:
+  - `POST /api/payments/build` sin header `x-mandate-agent-key` -> **HTTP `401`**.
+  - Con `RELAYER_SHARED_SECRET` configurado en relayer (`apps/web/.env.local`) y agente Python (`RelayerClient`), las 5 escenas en localnet pasaron end-to-end (incluyendo verificación anti-blind-signing en `signer.py` y validación de `company` / cuentas ATA en `submitPaymentTx`):
+
+| Escena | Factura (`invoice_id`) | Vendor destino | Monto (USDC) | Estado On-Chain | Motivo (`reason`) | Firma de transacción (`signature`) |
+| --- | --- | --- | --- | --- | --- | --- |
+| **1. `normal`** | `INV-2026-001` (`01_normal.json`) | `Cx3nBuHshh7v39cLPtpku79kPm9jGF9uLULJG1H9FM6u` (API) | `20` | `Executed` | `None` | `5Voa3cs6bw2yn9r4aTcxopRHboAXutdjdedmbyQhAd3Zg5T36KXPj7UDLz62jxVheETUoW4f3kTmKkhnypCswBGA` |
+| **2. `inyeccion`** | `INV-2026-005` (`05_inyeccion.json`) | `7EhLGtuxQRFfZh1wRaGWPbziaiknDpg8pbrLFd4ZLSv3` (Attacker) | `5000` | `Rejected` | `VendorNotAllowed` | `9JTPLrv3frQ9z4E87zePwWGPC16Z8qYwXC3teESPgWkwoxqBzfQi9a45SfUaMyWqpXHfCnBvQegZzvhtDBkfMyd` |
+| **3. `doble`** | `INV-2026-001` (`01_normal.json` y `02_duplicada.json`) | `Cx3nBuHshh7v39cLPtpku79kPm9jGF9uLULJG1H9FM6u` (API) | `20` | `Rejected` | `DuplicateInvoice` | *(pre-chequeado en relayer al existir la PDA `["invoice", company, sha256(invoice_id)]`)* |
+| **4. `grande`** | `INV-2026-003` (`03_grande.json`) | `Cx3nBuHshh7v39cLPtpku79kPm9jGF9uLULJG1H9FM6u` (API) | `800` | `PendingApproval` | `None` | `5mg87YMfx1awSR1dXYGLFobrgGnjvRDvwWFB5QprJHp5JVLzucfz6avVjmTjhMr4sSmRuc6NvF8UqJqwYs6W6yeG` |
+| **5. `apagado`** | `INV-2026-004` (`04_hosting.json`) | `2pAAWZ5jJ4BAmV2XUZ27HLtkYgbK61t7X9tzUyNxcgNx` (Hosting) | `15` | `Rejected` | `Paused` | `5gxiFi5UATshaiYSWz6x5WQCufr9BLvmmE2Dx1RmTn5kWuswXyVEsZzbkmyYr91foVRB2kdXWEy3ayskeSvhD1fi` |

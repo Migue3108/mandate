@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { AnchorProvider, BN, Program, type Idl } from "@coral-xyz/anchor";
@@ -78,6 +78,37 @@ export function parsePubkey(value: unknown, field: string): PublicKey {
   }
 }
 
+/**
+ * F-01: Constant-time verification of `x-mandate-agent-key` header against `RELAYER_SHARED_SECRET`.
+ */
+export function verifyAgentAuth(request: Request): void {
+  const expected = process.env.RELAYER_SHARED_SECRET;
+  if (!expected) {
+    throw new RelayerError(503, "RELAYER_SHARED_SECRET no configurado");
+  }
+  const provided = request.headers.get("x-mandate-agent-key");
+  if (!provided) {
+    throw new RelayerError(401, "No autorizado: falta x-mandate-agent-key");
+  }
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  const aDigest = createHash("sha256").update(a).digest();
+  const bDigest = createHash("sha256").update(b).digest();
+  const valid = timingSafeEqual(aDigest, bDigest) && a.length === b.length;
+  if (!valid) {
+    throw new RelayerError(401, "No autorizado: x-mandate-agent-key inválido");
+  }
+}
+
+export function requireExpectedCompanyPda(programId: PublicKey): PublicKey {
+  const adminRaw = process.env.COMPANY_ADMIN_PUBKEY;
+  if (!adminRaw) {
+    throw new RelayerError(503, "COMPANY_ADMIN_PUBKEY no configurado");
+  }
+  const admin = parsePubkey(adminRaw, "COMPANY_ADMIN_PUBKEY");
+  return pda([Buffer.from("company"), admin.toBuffer()], programId);
+}
+
 /** USDC decimal string ("12.5") -> base units (12_500_000n). No floats. */
 export function usdcToBaseUnits(raw: unknown): bigint {
   const text = typeof raw === "number" ? String(raw) : raw;
@@ -122,12 +153,8 @@ export async function buildPaymentTx(input: BuildInput): Promise<string> {
   const programId = program.programId;
   const relayer = loadRelayerKeypair();
 
-  const adminRaw = process.env.COMPANY_ADMIN_PUBKEY;
-  if (!adminRaw) throw new RelayerError(503, "COMPANY_ADMIN_PUBKEY no configurado");
-  const admin = parsePubkey(adminRaw, "COMPANY_ADMIN_PUBKEY");
+  const company = requireExpectedCompanyPda(programId);
   const mint = new PublicKey(process.env.USDC_MINT ?? DEFAULT_USDC_MINT);
-
-  const company = pda([Buffer.from("company"), admin.toBuffer()], programId);
 
   // The contract does not carry the department: find the one where the agent is registered.
   const deptNames = (process.env.DEPARTMENT_NAMES ?? "marketing,infra")
@@ -235,14 +262,21 @@ export async function submitPaymentTx(txBase64: string): Promise<SubmitResult> {
     throw new RelayerError(400, "Instrucciones no reconocidas");
   }
 
+  const expectedCompany = requireExpectedCompanyPda(program.programId);
+  const mint = new PublicKey(process.env.USDC_MINT ?? DEFAULT_USDC_MINT);
+
   let paymentIxs = 0;
+  let ataIxs = 0;
   let paymentIx: (typeof tx.instructions)[number] | null = null;
+  let ataIx: (typeof tx.instructions)[number] | null = null;
   for (const ix of tx.instructions) {
     if (ix.programId.equals(ASSOCIATED_TOKEN_PROGRAM_ID)) {
       // CreateIdempotent = discriminator byte 1.
       if (ix.data.length !== 1 || ix.data[0] !== 1) {
         throw new RelayerError(400, "Instrucción ATA no permitida");
       }
+      ataIxs += 1;
+      ataIx = ix;
     } else if (ix.programId.equals(program.programId)) {
       if (ix.data.length < 8 || !ix.data.subarray(0, 8).equals(discriminator)) {
         throw new RelayerError(400, "Instrucción del programa no permitida");
@@ -253,14 +287,57 @@ export async function submitPaymentTx(txBase64: string): Promise<SubmitResult> {
       throw new RelayerError(400, "Instrucción no reconocida: el relayer no firma");
     }
   }
-  if (paymentIxs !== 1 || !paymentIx) {
+  if (paymentIxs !== 1 || !paymentIx || ataIxs > 1) {
     throw new RelayerError(400, "Se requiere exactamente un request_payment");
   }
 
-  // The relayer must never appear as a signer other than payer/fee payer, and the agent must have signed.
+  // F-01: Validate request_payment accounts (payer = relayer, company = expectedCompany, vendor/vendorToken).
+  const payerKey = paymentIx.keys[0]?.pubkey;
   const agentKey = paymentIx.keys[1]?.pubkey;
-  const agentSig = tx.signatures.find((s) => agentKey && s.publicKey.equals(agentKey));
-  if (!agentKey || !agentSig?.signature) {
+  const companyKey = paymentIx.keys[2]?.pubkey;
+  const vendorKey = paymentIx.keys[5]?.pubkey;
+  const vendorTokenKey = paymentIx.keys[9]?.pubkey;
+
+  if (!payerKey || !payerKey.equals(relayer.publicKey)) {
+    throw new RelayerError(400, "payer de request_payment debe ser el relayer");
+  }
+  if (!companyKey || !companyKey.equals(expectedCompany)) {
+    throw new RelayerError(400, "company de request_payment no coincide con COMPANY_ADMIN_PUBKEY");
+  }
+  if (!vendorKey || !vendorTokenKey) {
+    throw new RelayerError(400, "Cuentas vendor/vendor_token faltantes en request_payment");
+  }
+  const expectedVendorToken = getAssociatedTokenAddressSync(mint, vendorKey, true);
+  if (!vendorTokenKey.equals(expectedVendorToken)) {
+    throw new RelayerError(400, "vendor_token no coincide con la ATA de USDC del vendor");
+  }
+
+  // F-01: Validate exact accounts of CreateAssociatedTokenAccountIdempotent if present.
+  if (ataIx) {
+    const ataPayer = ataIx.keys[0]?.pubkey;
+    const ataAddress = ataIx.keys[1]?.pubkey;
+    const ataOwner = ataIx.keys[2]?.pubkey;
+    const ataMint = ataIx.keys[3]?.pubkey;
+    const ataSystem = ataIx.keys[4]?.pubkey;
+    const ataTokenProg = ataIx.keys[5]?.pubkey;
+    if (
+      !ataPayer?.equals(relayer.publicKey) ||
+      !ataAddress?.equals(expectedVendorToken) ||
+      !ataOwner?.equals(vendorKey) ||
+      !ataMint?.equals(mint) ||
+      !ataSystem?.equals(SystemProgram.programId) ||
+      !ataTokenProg?.equals(TOKEN_PROGRAM_ID)
+    ) {
+      throw new RelayerError(400, "Cuentas de instrucción ATA no coinciden con el pago");
+    }
+  }
+
+  // The relayer must never appear as agent, and the agent must have signed.
+  if (!agentKey || agentKey.equals(relayer.publicKey)) {
+    throw new RelayerError(400, "Agente inválido");
+  }
+  const agentSig = tx.signatures.find((s) => s.publicKey.equals(agentKey));
+  if (!agentSig?.signature) {
     throw new RelayerError(400, "Falta la firma del agente");
   }
   if (!tx.verifySignatures(false)) {

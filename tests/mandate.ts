@@ -202,5 +202,124 @@ describe("mandate", () => {
     const req = await requestPayment("INV-004", USDC(15), vendor.publicKey, vendorToken);
     assert.deepEqual(req.status, { rejected: {} });
     assert.deepEqual(req.reason, { paused: {} });
+
+    await program.methods
+      .setPaused({ company: {} }, false)
+      .accountsPartial({ authority: cfo.publicKey, company, department: null, agentPolicy: null })
+      .signers([cfo])
+      .rpc();
+  });
+
+  it("F-03: approve_payment falla si el agente está en pausa (PauseTarget::Agent)", async () => {
+    // INV-003 (500 USDC) sigue en PendingApproval del test anterior.
+    await program.methods
+      .setPaused({ agent: {} }, true)
+      .accountsPartial({
+        authority: cfo.publicKey,
+        company,
+        department: null,
+        agentPolicy,
+      })
+      .signers([cfo])
+      .rpc();
+
+    let failed = false;
+    try {
+      await program.methods
+        .approvePayment()
+        .accountsPartial({
+          approver: cfo.publicKey,
+          company,
+          department,
+          agentPolicy,
+          paymentRequest: paymentPda("INV-003"),
+          vendor: vendor.publicKey,
+          vault,
+          vendorToken,
+        })
+        .signers([cfo])
+        .rpc();
+    } catch (_e) {
+      failed = true;
+    }
+    assert.isTrue(failed, "no se debe poder aprobar un pago si agent_policy.paused es true");
+
+    // Al quitar la pausa del agente, el CFO sí puede aprobar INV-003.
+    await program.methods
+      .setPaused({ agent: {} }, false)
+      .accountsPartial({
+        authority: cfo.publicKey,
+        company,
+        department: null,
+        agentPolicy,
+      })
+      .signers([cfo])
+      .rpc();
+
+    await program.methods
+      .approvePayment()
+      .accountsPartial({
+        approver: cfo.publicKey,
+        company,
+        department,
+        agentPolicy,
+        paymentRequest: paymentPda("INV-003"),
+        vendor: vendor.publicKey,
+        vault,
+        vendorToken,
+      })
+      .signers([cfo])
+      .rpc();
+
+    const after = await program.account.paymentRequest.fetch(paymentPda("INV-003"));
+    assert.deepEqual(after.status, { executed: {} });
+  });
+
+  it("F-07: rechaza colisión de llaves (agent == approver, agent == admin, approver == default)", async () => {
+    const limits = {
+      maxPerTx: USDC(1_000),
+      maxPerDay: USDC(2_000),
+      approvalThreshold: USDC(100),
+      hourStartUtc: 0,
+      hourEndUtc: 0,
+    };
+
+    // 1. set_approver con Pubkey::default() debe fallar con KeyRoleCollision
+    let defaultApproverFailed = false;
+    try {
+      await program.methods
+        .setApprover(PublicKey.default)
+        .accountsPartial({ admin: admin.publicKey, company })
+        .rpc();
+    } catch (_e) {
+      defaultApproverFailed = true;
+    }
+    assert.isTrue(defaultApproverFailed, "set_approver debe rechazar Pubkey::default()");
+
+    // 2. register_agent con agent == company.approver (CFO) debe fallar
+    let cfoAsAgentFailed = false;
+    const cfoPolicy = pda([Buffer.from("agent"), department.toBuffer(), cfo.publicKey.toBuffer()]);
+    try {
+      await program.methods
+        .registerAgent(cfo.publicKey, limits)
+        .accountsPartial({ admin: admin.publicKey, company, department, agentPolicy: cfoPolicy })
+        .rpc();
+    } catch (_e) {
+      cfoAsAgentFailed = true;
+    }
+    assert.isTrue(cfoAsAgentFailed, "register_agent debe rechazar agent == company.approver");
+
+    // 3. register_agent con agent == company.admin debe fallar
+    let adminAsAgentFailed = false;
+    const adminPolicy = pda([Buffer.from("agent"), department.toBuffer(), admin.publicKey.toBuffer()]);
+    try {
+      await program.methods
+        .registerAgent(admin.publicKey, limits)
+        .accountsPartial({ admin: admin.publicKey, company, department, agentPolicy: adminPolicy })
+        .rpc();
+    } catch (_e) {
+      adminAsAgentFailed = true;
+    }
+    assert.isTrue(adminAsAgentFailed, "register_agent debe rechazar agent == company.admin");
   });
 });

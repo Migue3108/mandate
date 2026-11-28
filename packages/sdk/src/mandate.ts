@@ -1043,6 +1043,11 @@ export type Mandate = {
       "code": 6010,
       "name": "missingPauseTarget",
       "msg": "Falta la cuenta del objetivo de pausa"
+    },
+    {
+      "code": 6011,
+      "name": "keyRoleCollision",
+      "msg": "Colisión de llaves: admin, approver y agent deben ser distintos y válidos"
     }
   ],
   "types": [
