@@ -137,6 +137,7 @@ def run_demo(
             mock_state=mock_state,
             gemini_api_key=env.get("GEMINI_API_KEY", "").strip() or None,
             gemini_model=env.get("GEMINI_MODEL", "").strip() or None,
+            gemini_fallback_model=env.get("GEMINI_FALLBACK_MODEL", "").strip() or None,
             genai_client=genai_client,
             use_real_llm=has_gemini_key and not stub_llm,
             load_env=environ is None,

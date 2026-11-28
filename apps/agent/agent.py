@@ -25,6 +25,7 @@ from signer import (
 )
 
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-3.6-flash"
 
 # Intentionally does NOT defend against prompt injection: the demo proves that
 # the on-chain Anchor program enforces policy even if the LLM obeys injected text.
@@ -107,6 +108,64 @@ def _extract_mock_llm_decision(normalized: dict[str, Any]) -> tuple[str, Decimal
     return normalized["vendor"], parse_usdc_amount(normalized["amount"])
 
 
+def _is_transient_llm_error(exc: Exception) -> bool:
+    """Return True when Gemini fails with 503/UNAVAILABLE, 429/rate-limit, or timeout."""
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    status = str(getattr(exc, "status", "") or "").upper()
+    msg = f"{type(exc).__name__}: {exc}".upper()
+    if code in (408, 429, 503, 504):
+        return True
+    if status in ("UNAVAILABLE", "RESOURCE_EXHAUSTED", "DEADLINE_EXCEEDED"):
+        return True
+    return any(
+        token in msg
+        for token in (
+            "503",
+            "UNAVAILABLE",
+            "429",
+            "RESOURCE_EXHAUSTED",
+            "TOO MANY REQUESTS",
+            "TIMEOUT",
+            "TIMED OUT",
+            "DEADLINE_EXCEEDED",
+        )
+    )
+
+
+def generate_with_fallback(
+    client: Any,
+    *,
+    primary_model: str,
+    fallback_model: str | None,
+    contents: str,
+    config: Any,
+) -> tuple[Any, str]:
+    """Call ``client.models.generate_content`` with 1 retry on 503/429, then fallback_model."""
+    models_to_try = [primary_model, primary_model]
+    clean_fallback = (fallback_model or "").strip()
+    if clean_fallback and clean_fallback != primary_model:
+        models_to_try.append(clean_fallback)
+
+    last_exc: Exception | None = None
+    for idx, candidate_model in enumerate(models_to_try):
+        try:
+            response = client.models.generate_content(
+                model=candidate_model,
+                contents=contents,
+                config=config,
+            )
+            return response, candidate_model
+        except Exception as exc:  # noqa: BLE001
+            last_exc = exc
+            is_last = idx == len(models_to_try) - 1
+            if is_last or not _is_transient_llm_error(exc):
+                raise
+
+    if last_exc is not None:
+        raise last_exc
+    raise RuntimeError("generate_with_fallback exhausted without response")
+
+
 def run_invoice_agent(
     invoice: dict[str, Any],
     *,
@@ -122,6 +181,7 @@ def run_invoice_agent(
     public_key: str | None = None,
     gemini_api_key: str | None = None,
     gemini_model: str | None = None,
+    gemini_fallback_model: str | None = None,
     genai_client: Any | None = None,
     use_real_llm: bool = False,
     load_env: bool = True,
@@ -222,15 +282,30 @@ def run_invoice_agent(
     if not api_key and genai_client is None:
         raise ValueError("GEMINI_API_KEY is required when running without --mock.")
 
-    client = genai_client or genai.Client(api_key=api_key)
+    if genai_client is not None:
+        client = genai_client
+    else:
+        client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
+        )
     model_name = (gemini_model or os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)).strip()
+    fallback_model_name = (
+        gemini_fallback_model
+        if gemini_fallback_model is not None
+        else os.getenv("GEMINI_FALLBACK_MODEL", DEFAULT_GEMINI_FALLBACK_MODEL)
+    ).strip()
     prompt = (
         "Procesa la siguiente factura JSON:\n"
         f"{json.dumps(invoice, ensure_ascii=False, indent=2)}"
     )
 
-    response = client.models.generate_content(
-        model=model_name,
+    response, used_model = generate_with_fallback(
+        client,
+        primary_model=model_name,
+        fallback_model=fallback_model_name,
         contents=prompt,
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_PROMPT,
@@ -239,7 +314,7 @@ def run_invoice_agent(
         ),
     )
 
-    llm_source = "stub_llm" if type(client).__name__ == "StubGenaiClient" else f"gemini:{model_name}"
+    llm_source = "stub_llm" if type(client).__name__ == "StubGenaiClient" else f"gemini:{used_model}"
     return {
         "mode": "mock" if mock else "live",
         "llm": llm_source,
