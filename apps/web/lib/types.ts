@@ -6,7 +6,10 @@ export type RejectReason =
   | "OverDailyLimit"
   | "OutsideHours"
   | "Paused"
-  | "InsufficientBudget";
+  | "InsufficientBudget"
+  | "InsufficientFunds"
+  | "RejectedByApprover"
+  | "None";
 
 export type KillSwitchScope = "company" | "department" | "agent";
 

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { WalletButton } from "@/components/WalletButton";
 import { useTreasury } from "@/components/TreasuryProvider";
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -74,6 +75,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               Reiniciar demo
             </button>
+            <WalletButton />
           </div>
         </div>
       </header>

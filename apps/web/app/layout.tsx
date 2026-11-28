@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
+import { PollarShell } from "@/components/PollarShell";
 import { TreasuryProvider } from "@/components/TreasuryProvider";
 import "./globals.css";
 
@@ -14,9 +15,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="es">
       <body>
-        <TreasuryProvider>
-          <AppShell>{children}</AppShell>
-        </TreasuryProvider>
+        <PollarShell>
+          <TreasuryProvider>
+            <AppShell>{children}</AppShell>
+          </TreasuryProvider>
+        </PollarShell>
       </body>
     </html>
   );
