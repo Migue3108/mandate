@@ -5,6 +5,7 @@ import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { POLLAR_ENABLED } from "@/components/PollarShell";
+import { SendUsdcForm } from "@/components/SendUsdcForm";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useTreasury } from "@/components/TreasuryProvider";
 import { formatTimestamp, formatUsdc } from "@/lib/mock";
@@ -504,6 +505,19 @@ function VendorPortalActive() {
         </div>
       </section>
 
+      {vendorAddress ? (
+        <SendUsdcForm
+          balance={
+            balanceState.formatted
+              ? balanceState.formatted.replace(/,/g, "")
+              : null
+          }
+          ownAddress={vendorAddress}
+          rpcUrl={solanaNetwork.rpcUrl}
+          onSent={() => void handleRefreshAll()}
+        />
+      ) : null}
+
       <DevnetRampNotice />
 
       {/* Received Payments History */}
@@ -631,16 +645,22 @@ export function VendorPortal() {
             Acceso por correo · Wallet sin frases semilla
           </span>
           <h2 className="heading-h3 mt-3 text-white">
-            Recibe pagos en USDC y retira a tu banco por SPEI
+            Recibe pagos en USDC, transfiere sin SOL y retira por SPEI
           </h2>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/75">
             Como proveedor autorizado de Mandate, inicias sesión únicamente con
             tu correo electrónico. Pollar gestiona tu cuenta en Solana de forma
-            transparente para que consultes cada factura liquidada en tiempo
-            real y conviertas tus USDC a pesos mexicanos (MXN) directo a tu
-            CLABE interbancaria vía SPEI.
+            transparente para que consultes cada factura liquidada, envíes USDC
+            con fees patrocinados (`sendPayment`) sin necesitar SOL y conviertas
+            tus USDC a pesos mexicanos (MXN) directo a tu CLABE vía SPEI.
           </p>
         </section>
+
+        <SendUsdcForm
+          balance="8.00"
+          ownAddress="Ad1ok6F89pS9NofRZXqvVVDGGfRqz91eQ2eYd5BSrhwQ"
+          rpcUrl={solanaNetwork.rpcUrl}
+        />
 
         <DevnetRampNotice />
 

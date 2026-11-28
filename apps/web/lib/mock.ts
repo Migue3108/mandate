@@ -73,14 +73,14 @@ export function getRejectReasonLabel(reason?: RejectReason): string {
 
 /**
  * Aligned with scripts/seed-output.json and apps/agent/invoices-devnet:
- * - Vault balance: 18 USDC
+ * - Vault balance: 10 USDC (18 - 5 - 3 after executed invoices)
  * - Approval threshold: 8 USDC
  * - Department budget: 20 USDC/period
  * - Agent limits: 10 USDC/tx, 20 USDC/day
  */
 export const INITIAL_COMPANY_STATE: CompanyControlState = {
   name: "Mandate Tech S.A.P.I.",
-  treasuryBalanceUsdc: 18.0,
+  treasuryBalanceUsdc: 10.0,
   paused: false,
   departments: [
     {

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useTreasury } from "@/components/TreasuryProvider";
+import { VendorWalletCheck } from "@/components/VendorWalletCheck";
 import { ConnectPhantomCta } from "@/components/WalletButton";
 import {
   formatTimestamp,
@@ -416,6 +417,9 @@ export function ApprovalQueue() {
                     <p className="mt-0.5 font-mono text-xs text-white/65">
                       Destino: {payment.vendorWalletMock}
                     </p>
+                    {payment.vendorAddress ? (
+                      <VendorWalletCheck address={payment.vendorAddress} />
+                    ) : null}
                   </div>
                   <StatusBadge status={payment.status} />
                 </div>
