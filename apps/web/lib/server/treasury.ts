@@ -191,6 +191,7 @@ export async function fetchOnchainTreasury(): Promise<TreasurySnapshot> {
       departmentName: deptName,
       role: `Umbral CFO: ${toUsdc(a.account.approvalThreshold)} USDC · Horario: ${hours}`,
       perTxLimitUsdc: toUsdc(a.account.maxPerTx),
+      approvalThresholdUsdc: toUsdc(a.account.approvalThreshold),
       dailyLimitUsdc: toUsdc(a.account.maxPerDay),
       paused: Boolean(a.account.paused),
       walletMock: shortenKey(a.account.agent),

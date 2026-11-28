@@ -49,13 +49,8 @@ function ReasonDetail({
     return (
       <div className="inline-flex flex-col gap-0.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs">
         <span className="font-semibold text-amber-950">
-          {hasReason ? reasonLabel : "Requiere autorización CFO"}
+          Supera umbral de aprobación automática
         </span>
-        {hasReason ? (
-          <span className="font-mono text-[10px] font-medium text-amber-800">
-            {reason}
-          </span>
-        ) : null}
       </div>
     );
   }

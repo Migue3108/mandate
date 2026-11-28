@@ -76,7 +76,10 @@ export function ApprovalQueue() {
     fallbackReason?: RejectReason,
   ) {
     const chosenReason =
-      selectedReasons[id] ?? fallbackReason ?? "RejectedByApprover";
+      selectedReasons[id] ??
+      (fallbackReason && fallbackReason !== "None"
+        ? fallbackReason
+        : "RejectedByApprover");
     const res = await rejectPayment(id, chosenReason);
     if (!res.ok) {
       setFeedback({
@@ -228,9 +231,9 @@ export function ApprovalQueue() {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500">Motivo de revisión</dt>
+                    <dt className="text-slate-500">Estado de revisión</dt>
                     <dd className="mt-0.5 font-semibold text-amber-800">
-                      {getRejectReasonLabel(payment.reason)}
+                      Supera umbral de aprobación automática
                     </dd>
                   </div>
                 </dl>
@@ -331,7 +334,7 @@ export function ApprovalQueue() {
                   </p>
                   <p className="text-slate-500">
                     {formatUsdc(item.amountUsdc)}
-                    {item.reason
+                    {item.status === "Rejected" && item.reason && item.reason !== "None"
                       ? ` · ${getRejectReasonLabel(item.reason)}`
                       : ""}
                   </p>

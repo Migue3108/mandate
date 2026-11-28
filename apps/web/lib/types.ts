@@ -31,6 +31,7 @@ export interface AgentSummary {
   departmentName: string;
   role: string;
   perTxLimitUsdc: number;
+  approvalThresholdUsdc?: number;
   dailyLimitUsdc: number;
   paused: boolean;
   walletMock: string;

@@ -97,7 +97,7 @@ export function CfoDashboard() {
             {pendingCount}
           </p>
           <p className="mt-2 text-xs text-slate-500">
-            Facturas fuera de umbral o horario
+            Facturas sobre umbral de aprobación
           </p>
         </article>
 
