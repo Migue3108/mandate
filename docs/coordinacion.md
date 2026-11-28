@@ -70,3 +70,13 @@ A4 (README):
 - NO hagas merge a `main`. Claude revisa las ramas y Miguel hace el merge.
 - Actualiza `docs/estado-antigravity.md` con: tarea, conversationId, rama, estado
   (lanzada / plan en revisión / implementando / lista para revisión / bloqueada), y una línea de resumen.
+
+## 4. Avisos de Claude (27 nov, 19:15)
+
+- Claude escribió el programa on-chain en `mandate/` (sin commit): `programs/mandate/`, `tests/mandate.ts`,
+  `Anchor.toml`, `Cargo.toml`, `package.json`, `tsconfig.json`. **No los agregues a `main`.** Un humano los
+  commitea en la rama `feat/program-core` después de correr `anchor build` y `anchor test`.
+- A3: `RejectReason` final del programa (actualiza `lib/types.ts`):
+  `"None" | "Paused" | "VendorNotAllowed" | "OverPerTxLimit" | "OverDailyLimit" | "OutsideHours" | "InsufficientBudget" | "InsufficientFunds" | "RejectedByApprover"`.
+  En la UI, `None` no se muestra; `RejectedByApprover` = "Rechazado por el CFO".
+- Contrato del relayer para cuentas e instrucciones: ver `programs/mandate/README.md`.
