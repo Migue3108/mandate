@@ -41,14 +41,14 @@
 - **Lo que se ve en pantalla:**
   - Terminal de PowerShell ejecutando el agente de pagos.
   - Se observa la factura mensual de 20 USDC de `Cloud Services`.
-  - El agente procesa la factura, consulta saldo en Pollar MCP, firma localmente y el relayer patrocina el fee.
+  - El agente procesa la factura, consulta saldo en Pollar MCP, envía la petición con el header de seguridad `x-mandate-agent-key`, firma localmente con verificación de instrucciones y el relayer patrocina el fee.
   - A la derecha, el navegador en `http://localhost:3000` actualiza la tabla de movimientos en vivo a estado verde **Executed**.
 - **Comando exacto:**
   ```powershell
   python apps/agent/demo.py normal
   ```
 - **Frase de narración:**
-  > *"Llega una factura de 20 dólares de infraestructura. El agente la analiza, consulta saldos en Pollar MCP, firma la petición y el relayer patrocina el gas. El programa Anchor verifica límites y liquida desde el vault: pago ejecutado de forma autónoma y transparente."*
+  > *"Llega una factura de 20 dólares de infraestructura. El agente la analiza, consulta saldos en Pollar MCP, firma la petición autenticada ante el relayer y este patrocina el gas. El programa Anchor verifica límites y liquida desde el vault: pago ejecutado de forma autónoma y transparente."*
 
 ---
 
@@ -122,13 +122,13 @@
     - **Pollar MCP Gateway**: Lectura segura de balances para el agente.
     - **Pollar SIWS + Wallet Standard**: Conexión y firma con Phantom para el CFO.
     - **Pollar sendPayment y RampWidget**: Transferencias y cotizaciones fiat MXN/SPEI.
-  - Pantalla final con URL del repositorio de GitHub y logo de Mandate.
+  - Pantalla final con URL del repositorio de GitHub y logo de Mandate (probado en localnet; deploy a devnet pendiente de fondeo).
 - **Comando exacto:**
   ```powershell
   npm run dev
   ```
 - **Frase de narración:**
-  > *"Mandate une la flexibilidad del SDK y MCP de Pollar con la seguridad inmutable de Solana devnet. Agentes de inteligencia artificial con total autonomía operativa, pero con la tesorería de la empresa 100% protegida."*
+  > *"Mandate une la flexibilidad del SDK y MCP de Pollar con la seguridad inmutable de Solana. Agentes de inteligencia artificial con total autonomía operativa, pero con la tesorería de la empresa 100% protegida."*
 
 ---
 

@@ -3,8 +3,8 @@
 Esta guía explica paso a paso cómo configurar y ejecutar el entorno completo de demostración de **Mandate** en **Windows 11 / 10** utilizando **PowerShell**.
 
 El demo conecta tres piezas principales:
-1. **Scripts de aprovisionamiento (`scripts/seed.ts`)**: Inicializan la empresa, departamentos, agentes y reglas de proveedores on-chain en Solana devnet.
-2. **Aplicación Web y Relayer (`apps/web`)**: Next.js 16 con `@pollar/react` y endpoints del relayer (`/api/payments/build`, `/api/payments/submit`, `/api/treasury`, `/api/cfo/build`).
+1. **Scripts de aprovisionamiento (`scripts/seed.ts`)**: Inicializan la empresa, departamentos, agentes y reglas de proveedores on-chain en Solana (probado en localnet; deploy a devnet pendiente de fondeo).
+2. **Aplicación Web y Relayer (`apps/web`)**: Next.js 16 con `@pollar/react` y endpoints del relayer (`/api/payments/build`, `/api/payments/submit`, `/api/treasury`, `/api/cfo/build`). Protegido con `RELAYER_SHARED_SECRET` y header `x-mandate-agent-key`.
 3. **Agente de IA autónomo (`apps/agent`)**: Python 3.11 con Gemini (`google-genai`), Pollar MCP y runner de escenarios CLI (`demo.py`).
 
 ---
@@ -71,10 +71,14 @@ NEXT_PUBLIC_COMPANY_NAME="Mandate Tech S.A.P.I."
 # Relayer Backend (servidor - fee payer)
 POLLAR_SECRET_KEY=sec_testnet_relayer_secret
 RELAYER_KEYPAIR_PATH=keys/relayer.json
+RELAYER_SHARED_SECRET=mandate_shared_secret_demo
 COMPANY_ADMIN_PUBKEY=9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin
 USDC_MINT=4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU
 DEPARTMENT_NAMES=marketing,infra
 ```
+
+> [!NOTE]
+> `RELAYER_SHARED_SECRET` protege los endpoints `/api/payments/*`. El relayer exige el header `x-mandate-agent-key` validado en tiempo constante para autorizar la construcción y co-firma de transacciones.
 
 ---
 
@@ -85,6 +89,8 @@ Crea o edita `apps/agent/.env`:
 ```env
 # Conexión al Relayer de Mandate
 RELAYER_URL=http://localhost:3000
+RELAYER_SHARED_SECRET=mandate_shared_secret_demo
+MANDATE_PROGRAM_ID=8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi
 
 # Llave del Agente (generada por npm run seed en keys/agent-marketing.json)
 AGENT_KEYPAIR_PATH=../../keys/agent-marketing.json
@@ -172,8 +178,8 @@ La aplicación quedará disponible en:
   - Facturas que superan el umbral de aprobación automática esperando firma del CFO con Phantom.
 - **Rutas de API activas**:
   - `GET /api/treasury`: Estado on-chain consolidado (fallback automático a mock si el IDL no está compilado).
-  - `POST /api/payments/build`: Construcción de transacción sin firmar para el agente.
-  - `POST /api/payments/submit`: Co-firma del fee payer y transmisión a devnet.
+  - `POST /api/payments/build`: Construcción de transacción sin firmar para el agente (requiere header `x-mandate-agent-key`).
+  - `POST /api/payments/submit`: Co-firma del fee payer y transmisión (requiere header `x-mandate-agent-key`).
   - `POST /api/cfo/build`: Construcción de tx sin firmar para aprobación o kill switch.
 
 ---
@@ -194,7 +200,7 @@ Factura mensual legítima de infraestructura. El agente solicita la tx, firma y 
 ```powershell
 python demo.py normal
 ```
-*Resultado esperado:* Estado `Executed` con firma de transacción devnet.
+*Resultado esperado:* Estado `Executed` con firma de transacción de Solana.
 
 ---
 
