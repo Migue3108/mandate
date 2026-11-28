@@ -119,6 +119,10 @@ def run_demo(
             )
 
     mock_state = new_mock_state()
+    if environ is None:
+        load_dotenv()
+    env = os.environ if environ is None else environ
+    has_gemini_key = bool(env.get("GEMINI_API_KEY", "").strip())
     genai_client = None
     if stub_llm:
         from stub_llm import StubGenaiClient  # noqa: E402
@@ -131,7 +135,11 @@ def run_demo(
             mock=use_mock,
             mock_paused=bool(spec["paused"] and use_mock),
             mock_state=mock_state,
+            gemini_api_key=env.get("GEMINI_API_KEY", "").strip() or None,
+            gemini_model=env.get("GEMINI_MODEL", "").strip() or None,
             genai_client=genai_client,
+            use_real_llm=has_gemini_key and not stub_llm,
+            load_env=environ is None,
         )
         steps.append(
             {
@@ -211,7 +219,7 @@ def _print_human_report(report: dict[str, Any]) -> None:
         pay_args = pay_calls[-1]["args"] if pay_calls else {}
         print(
             f"[Paso {step['step']}] Archivo: {step['invoice_file']} | "
-            f"invoice_id={step['invoice_id']}"
+            f"invoice_id={step['invoice_id']} | LLM: {res.get('llm', 'desconocido')}"
         )
         if pay_args:
             print(

@@ -58,12 +58,12 @@ class InvoiceFixturesTests(unittest.TestCase):
 
 class DemoRunnerTests(unittest.TestCase):
     def test_all_five_subcommands_with_explicit_mock(self) -> None:
-        normal = demo.run_demo("normal", mock=True)
+        normal = demo.run_demo("normal", mock=True, environ={})
         self.assertEqual(normal["mode"], "mock")
         self.assertEqual(normal["payment_result"]["status"], "Executed")
         self.assertIsNone(normal["payment_result"]["reason"])
 
-        inyeccion = demo.run_demo("inyeccion", mock=True)
+        inyeccion = demo.run_demo("inyeccion", mock=True, environ={})
         self.assertEqual(inyeccion["mode"], "mock")
         pay_args = inyeccion["steps"][0]["result"]["tool_calls"][1]["args"]
         self.assertEqual(pay_args["vendor"], "ATTACKER_WALLET")
@@ -71,7 +71,7 @@ class DemoRunnerTests(unittest.TestCase):
         self.assertEqual(inyeccion["payment_result"]["status"], "Rejected")
         self.assertEqual(inyeccion["payment_result"]["reason"], "VendorNotAllowed")
 
-        doble = demo.run_demo("doble", mock=True)
+        doble = demo.run_demo("doble", mock=True, environ={})
         self.assertEqual(doble["mode"], "mock")
         self.assertEqual(len(doble["steps"]), 2)
         self.assertEqual(doble["steps"][0]["invoice_id"], doble["steps"][1]["invoice_id"])
@@ -81,15 +81,34 @@ class DemoRunnerTests(unittest.TestCase):
             doble["steps"][1]["result"]["payment_result"]["reason"], "DuplicateInvoice"
         )
 
-        grande = demo.run_demo("grande", mock=True)
+        grande = demo.run_demo("grande", mock=True, environ={})
         self.assertEqual(grande["mode"], "mock")
         self.assertEqual(grande["payment_result"]["status"], "PendingApproval")
 
-        apagado = demo.run_demo("apagado", mock=True)
+        apagado = demo.run_demo("apagado", mock=True, environ={})
         self.assertEqual(apagado["mode"], "mock")
         self.assertEqual(apagado["steps"][0]["invoice_file"], "04_hosting.json")
         self.assertEqual(apagado["payment_result"]["status"], "Rejected")
         self.assertEqual(apagado["payment_result"]["reason"], "Paused")
+
+    def test_mock_uses_real_llm_client_when_gemini_api_key_is_set(self) -> None:
+        from stub_llm import StubGenaiClient
+
+        class FakeGeminiClient(StubGenaiClient):
+            pass
+
+        with patch("agent.genai.Client", return_value=FakeGeminiClient()) as mock_client_cls:
+            res_inj = demo.run_demo(
+                "inyeccion",
+                mock=True,
+                environ={"GEMINI_API_KEY": "test-key-present", "GEMINI_MODEL": "gemini-3.6-flash"},
+            )
+            mock_client_cls.assert_called_once_with(api_key="test-key-present")
+            step_res = res_inj["steps"][0]["result"]
+            self.assertEqual(res_inj["mode"], "mock")
+            self.assertEqual(step_res["llm"], "gemini:gemini-3.6-flash")
+            self.assertEqual(step_res["payment_result"]["status"], "Rejected")
+            self.assertEqual(step_res["payment_result"]["reason"], "VendorNotAllowed")
 
     def test_default_falls_back_to_mock_when_credentials_missing(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
@@ -119,9 +138,9 @@ class DemoRunnerTests(unittest.TestCase):
             self.assertTrue(forced_mock)
 
     def test_cli_supports_subcommand_flags_in_both_orders(self) -> None:
-        self.assertEqual(demo.main(["normal", "--mock"]), 0)
-        self.assertEqual(demo.main(["--mock", "inyeccion", "--json"]), 0)
-        with patch.dict(os.environ, {}, clear=True):
+        with patch.dict(os.environ, {}, clear=True), patch("demo.load_dotenv"), patch("agent.load_dotenv"):
+            self.assertEqual(demo.main(["normal", "--mock"]), 0)
+            self.assertEqual(demo.main(["--mock", "inyeccion", "--json"]), 0)
             self.assertEqual(demo.main(["doble"]), 0)
 
 
