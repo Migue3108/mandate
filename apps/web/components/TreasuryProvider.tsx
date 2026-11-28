@@ -329,14 +329,6 @@ function TreasuryStateManager({
         });
       }
 
-      if (!canSignSolana) {
-        return {
-          ok: false,
-          error:
-            "Conecta Phantom vía Pollar para autorizar esta acción.",
-        };
-      }
-
       setCompanyState((prev) => {
         if (scope === "company") {
           return { ...prev, paused: !prev.paused };
@@ -361,7 +353,7 @@ function TreasuryStateManager({
         }
         return prev;
       });
-      return { ok: true };
+      return { ok: true, signature: canSignSolana ? undefined : "SIMULATED_DEMO" };
     },
     [companyState, companyPda, isOnchain, canSignSolana, executeCfoTx],
   );
@@ -382,13 +374,6 @@ function TreasuryStateManager({
         });
       }
 
-      if (!canSignSolana) {
-        return {
-          ok: false,
-          error: "Conecta Phantom vía Pollar para aprobar pagos.",
-        };
-      }
-
       setPayments((prev) =>
         prev.map((item) =>
           item.id === paymentId
@@ -396,7 +381,7 @@ function TreasuryStateManager({
                 ...item,
                 status: "Executed",
                 reason: undefined,
-                txSignatureMock: `MockTx...${paymentId.slice(-3).toUpperCase()}`,
+                txSignatureMock: `SimTx...${paymentId.slice(-3).toUpperCase()}`,
               }
             : item,
         ),
@@ -418,7 +403,7 @@ function TreasuryStateManager({
             : dept,
         ),
       }));
-      return { ok: true };
+      return { ok: true, signature: canSignSolana ? undefined : "SIMULATED_DEMO" };
     },
     [payments, isOnchain, canSignSolana, executeCfoTx],
   );
@@ -435,13 +420,6 @@ function TreasuryStateManager({
         });
       }
 
-      if (!canSignSolana) {
-        return {
-          ok: false,
-          error: "Conecta Phantom vía Pollar para rechazar pagos.",
-        };
-      }
-
       setPayments((prev) =>
         prev.map((item) =>
           item.id === paymentId && item.status === "PendingApproval"
@@ -453,7 +431,7 @@ function TreasuryStateManager({
             : item,
         ),
       );
-      return { ok: true };
+      return { ok: true, signature: canSignSolana ? undefined : "SIMULATED_DEMO" };
     },
     [isOnchain, canSignSolana, executeCfoTx],
   );

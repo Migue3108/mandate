@@ -1,8 +1,8 @@
-# Rediseño Frontend Mandate (`apps/web`) — Lenguaje Visual Solana Dark
+# Rediseño Frontend Mandate (`apps/web`) — Lenguaje Visual Solana Dark (Auditoría Iteración 1 Completada)
 
 - **Agente**: A29 (Frontend Engineer Senior — Next.js 16 / React 19 / Tailwind v4 / UI-UX & Accesibilidad WCAG 2.2 AA)
 - **Rama**: `feat/web-redesign` (worktree `wt-a29` desde `integration`)
-- **Alcance**: Rediseño integral de presentación, layout, experiencia móvil del CFO y accesibilidad de `apps/web` inspirado en el lenguaje visual editorial oscuro de `https://solana.com/es`, **sin alterar la lógica de datos** (`TreasuryProvider`, `PollarShell`, relayer, rutas de API).
+- **Alcance**: Rediseño integral de presentación, layout, experiencia móvil del CFO y accesibilidad de `apps/web` inspirado en el lenguaje visual editorial oscuro de `https://solana.com/es`, **sin alterar la lógica de datos** en modo live (`TreasuryProvider`, `PollarShell`, relayer, rutas de API).
 
 ---
 
@@ -23,80 +23,59 @@
 | Botón `.btn-glass` | `background: rgba(255,255,255,0.06)`, `border: 1px solid rgba(255,255,255,0.15)`, `border-radius: 8px` | Acciones secundarias, filtros, enlaces a Solana Explorer y controles de refresco. |
 | CTA `.btn-pill-white` | Pastilla blanca `rounded-full`, texto `#0B0A10`, círculo interior oscuro con flecha o contador `#55E9AB` | Acción primaria de alto impacto (conectar Phantom, ir a cola de aprobaciones CFO, retiro SPEI). |
 | Header fijo | `fixed inset-x-0 top-0 z-40 h-14` (`56px`) con `bg-[#0B0A10]/85 backdrop-blur-xl` | Barra superior fija de 56 px que permanece anclada en `y = 0` durante el scroll en todas las vistas. |
+| Safe-area inferior | `pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))]` en `<main>` y `pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]` en la barra móvil | Garantiza que ningún contenido quede oculto detrás de la navegación fija inferior ni del home indicator en móviles. |
 | Identidad de marca | Marca propia **Mandate** (monograma `M` en gradiente `#9945FF -> #55E9AB`) + etiqueta discreta `Built on Solana` | Inspiración visual sin usar el logotipo de Solana como identidad propia. |
 
 ---
 
-## 2. Arquitectura de UX por Página
+## 2. Correcciones de Auditoría de Claude (Iteración 1 — Puntos 1 a 9)
 
-1. **`/` — Panel CFO (`CfoDashboard`, `BudgetCard`, `KillSwitch`, `PaymentsTable`)**:
-   - Hero ejecutivo con gradiente sutil púrpura-verde, estado de red (`Solana devnet` / `Localnet`), CTA en pastilla blanca con contador de pendientes y acceso a arquitectura.
-   - Grid de 4 KPIs ejecutivos: Vault USDC, Consumo diario acumulado, Retenidos para el CFO y Bloqueos por política.
-   - **Kill Switch**: control por pestañas (`Empresa`, `Departamento`, `Agente`), estilo de peligro con borde `#FF5C6C`, nota de herencia de pausa y modal de confirmación explícita (`role="dialog"`, `aria-modal="true"`, cierre con `Escape`).
-   - **Presupuestos por departamento**: tarjetas con barra de progreso en gradiente `#9945FF -> #55E9AB` (o `#FFB547` / `#FF5C6C` al acercarse al límite) e insignia de estado (`Activo` / `Pausado`).
-   - **Auditoría de pagos (`PaymentsTable`)**: filtros con contadores, estado skeleton de carga, estado vacío con botón de restauración, **tarjetas apiladas en móvil (`< 768px`)** y **tabla completa en escritorio (`>= 768px`)**.
-
-2. **`/aprobar` — Vista Móvil del CFO (`ApprovalQueue`)**:
-   - Diseñada **mobile-first** para operación con una mano desde el celular (`360px` / `390px`).
-   - Barra superior de **Estado de Firma en Phantom (Pollar SIWS)** que indica claramente si hay wallet externa lista para firmar instrucciones Anchor (`LISTO PARA FIRMAR` vs `SIN WALLET EXTERNA`).
-   - Tarjetas de factura con monto destacado en caja oscura (`SPL · USDC`), selector de motivo de rechazo on-chain y botones **Rechazar / Aprobar de `48px` de altura (`>= 44px`)**.
-   - Paso de **confirmación clara in-card** antes de invocar `approvePayment` o `rejectPayment` en Phantom, evitando toques accidentales.
-
-3. **`/como-funciona` — Arquitectura y Ecosistema Pollar**:
-   - Flujo verificable en 4 pasos (`01 Agente solicita`, `02 Programa decide`, `03 CFO aprueba`, `04 Proveedor cobra`) y grid de los 5 puntos de integración de Pollar (`Login por correo`, `Phantom vía SIWS`, `sendPayment patrocinado`, `MCP de saldo`, `RampWidget MXN/SPEI`).
-
-4. **`/proveedor` — Portal de Proveedores (`VendorPortal`)**:
-   - Inicio de sesión por correo con wallet Solana gestionada por Pollar, aviso claro de red para la rampa SPEI/MXN en devnet vs mainnet y listado de liquidaciones SPL-USDC con enlace a Solana Explorer.
-
-5. **`/video/intro` y `/video/cierre` — Placas de Presentación**:
-   - Adaptadas al sistema de diseño oscuro (`#0B0A10`, `#121212`, `#55E9AB`, `#9945FF`), completamente responsivas desde `360px` hasta `1920px` sin desbordamiento horizontal.
-
----
-
-## 3. Checklist de Responsividad y Accesibilidad (WCAG 2.2 AA) con Evidencia
-
-### 3.1 Responsividad por Breakpoint (`360`, `390`, `768`, `1024`, `1280`, `1920` px)
-
-Verificado en navegador real sobre `http://localhost:3000`:
-
-| Ruta | `360px` | `390px` | `768px` | `1024px` | `1280px` | `1920px` | Scroll Horizontal (`scrollWidth > innerWidth`) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `/` | OK (Cards) | OK (Cards + Drawer) | OK (Table) | OK (Table) | OK (Table) | OK (Table) | **0 px** (`false` en todos) |
-| `/aprobar` | OK (Btns 48px) | OK (Btns 48px) | OK | OK | OK | OK | **0 px** (`false` en todos) |
-| `/como-funciona` | OK (1 col) | OK (1 col) | OK (2 col) | OK (2-3 col) | OK (2-3 col) | OK (2-3 col) | **0 px** (`false` en todos) |
-| `/proveedor` | OK (1 col) | OK (1 col) | OK (2 col) | OK (2 col) | OK (2 col) | OK (2 col) | **0 px** (`false` en todos) |
-| `/video/intro` | OK | OK | OK | OK | OK | OK | **0 px** (`false` en todos) |
-| `/video/cierre` | OK | OK | OK | OK | OK | OK | **0 px** (`false` en todos) |
-
-### 3.2 Checklist WCAG 2.2 AA
-
-- [x] **Idioma del documento**: `<html lang="es">` en `apps/web/app/layout.tsx`.
-- [x] **Contraste de color**:
-  - Texto blanco `#FFFFFF` sobre `#0B0A10` / `#121212` -> **> 18:1** (AAA).
-  - Texto secundario `rgba(255,255,255,0.72)` sobre `#0B0A10` -> **~9.8:1** (AA/AAA).
-  - Acento verde `#55E9AB` sobre `#0B0A10` -> **~12.4:1** (AAA); texto `#0B0A10` sobre botón `#55E9AB` -> **~12.4:1** (AAA).
-- [x] **Estado con Color + Icono + Texto**:
-  - `StatusBadge.tsx` incluye icono SVG (`✓` Ejecutado, `✕` Rechazado, `⏱` Pendiente de aprobación) + color semántico + etiqueta en español.
-  - `PaymentsTable.tsx` muestra el motivo específico de rechazo (`VendorNotAllowed`, `OverPerTxLimit`, `OverDailyLimit`, `OutsideHours`, `Paused`, `InsufficientBudget`) tanto en lenguaje natural como en código de política.
-- [x] **Tamaño de objetivo táctil (WCAG 2.5.8 / Mobile CFO)**:
-  - En `/aprobar` (`390px`), los botones `Rechazar` y `Aprobar` miden **`150.5px × 48px`** (`>= 44px`).
-  - La barra inferior móvil tiene botones con `min-h-[44px]` (`44px` medidos).
-- [x] **Navegación por teclado y Focus visible**:
-  - Regla global `:focus-visible { outline: 2px solid #55E9AB; outline-offset: 2px; }`.
-  - Enlace `"Saltar al contenido principal"` (`sr-only focus:not-sr-only`) al inicio de `AppShell`.
-  - Menú móvil (`aria-expanded`, `aria-controls="mobile-nav-drawer"`) y modal de Kill Switch (`role="dialog"`, `aria-modal="true"`) cerrables con tecla `Escape`.
-- [x] **Movimiento reducido**:
-  - Soporte `@media (prefers-reduced-motion: reduce)` en `apps/web/app/globals.css` que desactiva animaciones y transiciones.
+1. **Barra inferior móvil sin truncamiento (320px / 360px / 390px)**:
+   - Se actualizaron las 4 pestañas de la barra inferior en `AppShell.tsx` a **icono SVG + etiqueta corta** (`Panel`, `Aprobar`, `Cobros`, `Guía`) con `min-h-[46px]` y `whitespace-nowrap`.
+   - Verificado en `320px` (`67.75px × 46px` por botón) y `360px` (`77.75px × 46px` por botón) con **0 truncamientos**.
+2. **Objetivos táctiles `>= 44px` en móvil (`<= 430px`)**:
+   - Botón menú hamburguesa: `h-11 w-11` (`44 × 44 px`).
+   - Enlace del logo Mandate: `min-h-[44px]` (`100.56 × 44 px`).
+   - Pestañas del Kill Switch (`Empresa` / `Departamento` / `Agente`): `min-h-[44px]` (`95.66 × 44 px`).
+   - Chips de filtro de pagos (`Todos` / `Pendientes` / `Ejecutados` / `Rechazados`): `min-h-[44px]` (`83–118 × 44 px`).
+   - Botones `Explorer ↗` en `/proveedor` y en tarjetas móviles de `PaymentsTable`: `min-h-[44px]` (`88.67 × 44 px`).
+   - Enlace `Abrir Panel CFO` en `/video/intro` y badge en `/video/cierre`: `min-h-[44px]` (`138.31 × 44 px`).
+3. **Estados deshabilitados, motivos visibles en touch y CTA `Conectar Phantom`**:
+   - Cuando un botón de acción (`Aprobar`, `Rechazar`, `Pausar ahora`) está `disabled` (por ejemplo, en modo on-chain sin wallet o mientras se firma), aplica `cursor-not-allowed border-white/10 bg-white/[0.04] text-white/40 opacity-50 grayscale`, diferenciándose claramente del estado activo.
+   - Se muestra texto explicativo visible debajo/junto a los botones (sin depender del atributo `title`, que no se ve en pantallas táctiles).
+   - Se agregó el CTA primario `ConnectPhantomCta` (`Conectar Phantom`) dentro del aviso de `/aprobar` y dentro del aviso del `KillSwitch`.
+4. **Modo Demo interactivo sin wallet (`role="alertdialog"`, foco atrapado, `Escape` y etiqueta `Simulado`)**:
+   - Cuando `!isOnchain` (Modo Demo), tanto el **Kill Switch** como **Aprobar / Rechazar** en `/aprobar` pueden demostrarse sin wallet conectada.
+   - Ambos abren un diálogo de confirmación accesible con `role="alertdialog"`, `aria-modal="true"`, `aria-labelledby`, `aria-describedby`, **focus trap** con `Tab` / `Shift+Tab`, cierre con `Escape` y **retorno automático del foco** al botón que abrió el diálogo (`focusReturnedToTrigger: true`).
+   - El diálogo y el banner de resultado muestran la insignia explícita **`Simulado`**. En modo live (`isOnchain === true`), la lógica sigue exigiendo firma real con Phantom vía Pollar SIWS.
+5. **Datos mock (`lib/mock.ts`) alineados con el perfil devnet (`scripts/seed-output.json` y `apps/agent/invoices-devnet`)**:
+   - **Vault**: `18.00 USDC`, **Umbral CFO**: `8 USDC`, **Presupuesto por departamento (`infra`, `marketing`)**: `20.00 USDC`, **Límites de agente**: `10 USDC/tx` y `20 USDC/día`.
+   - **5 facturas exactas de la historia del demo**:
+     1. `INV-2026-001` · `Cloud Services` · `5.00 USDC` · `Executed`
+     2. `INV-2026-001` · `Cloud Services` · `5.00 USDC` · `Rejected` (`DuplicateInvoice` — Factura duplicada / PDA existente)
+     3. `INV-2026-003` · `Hardware Corp` · `9.00 USDC` · `PendingApproval` (supera umbral automático de 8 USDC)
+     4. `INV-2026-004` · `Hosting` · `3.00 USDC` · `Executed`
+     5. `INV-2026-005` · `Consultoría TI` · `25.00 USDC` · `Rejected` (`VendorNotAllowed` — intento de prompt injection detenido on-chain)
+6. **Copy para usuario final en `/proveedor` (notas técnicas movidas a docs)**:
+   - Se eliminaron las referencias técnicas a `NEXT_PUBLIC_POLLAR_API_KEY` y `RampWidget` de la interfaz de usuario en `VendorPortal.tsx` y `/como-funciona`.
+   - Nota técnica documentada aquí: para activar la sesión en vivo de Pollar y el componente `RampWidget` de `@pollar/react` en entornos locales, se configura `NEXT_PUBLIC_POLLAR_API_KEY=pub_testnet_...` en `apps/web/.env.local`.
+7. **Tipado estricto en `lib/server/relayer.ts` y `eslint.config.mjs` intacto**:
+   - Se restauró `eslint.config.mjs` sin desactivar `@typescript-eslint/no-explicit-any`.
+   - En `apps/web/lib/server/relayer.ts` (línea 372) se tipó explícitamente `program.account` como `Record<string, { fetch: (pk: PublicKey) => Promise<{ status: unknown; reason: unknown }> }>`.
+8. **Padding inferior seguro con `env(safe-area-inset-bottom)`**:
+   - `<main>` usa `pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:pb-16` y la barra fija inferior usa `pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]`.
+9. **37 capturas actualizadas incluyendo `1024px` en todas las páginas**:
+   - Guardadas en `docs/informe/capturas-redesign/` para `360`, `390`, `390-drawer`, `768`, `1024`, `1280` y `1920` px en las 6 rutas.
 
 ---
 
-## 4. Capturas de Evidencia
+## 3. Matriz de Evidencia Visual (`docs/informe/capturas-redesign/`)
 
-Las capturas tomadas en el navegador se encuentran en `docs/informe/capturas-redesign/`:
-
-- `home-360.png`, `home-390.png`, `home-390-drawer.png`, `home-768.png`, `home-1280.png`, `home-1920.png`
-- `aprobar-360.png`, `aprobar-390.png`, `aprobar-768.png`, `aprobar-1280.png`, `aprobar-1920.png`
-- `como-funciona-360.png`, `como-funciona-390.png`, `como-funciona-768.png`, `como-funciona-1280.png`, `como-funciona-1920.png`
-- `proveedor-360.png`, `proveedor-390.png`, `proveedor-768.png`, `proveedor-1280.png`, `proveedor-1920.png`
-- `video-intro-360.png`, `video-intro-390.png`, `video-intro-768.png`, `video-intro-1280.png`, `video-intro-1920.png`
-- `video-cierre-360.png`, `video-cierre-390.png`, `video-cierre-768.png`, `video-cierre-1280.png`, `video-cierre-1920.png`
+| Página | `360px` | `390px` | `768px` | `1024px` | `1280px` | `1920px` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `/` (Panel CFO) | `home-360.png` | `home-390.png` + `home-390-drawer.png` | `home-768.png` | `home-1024.png` | `home-1280.png` | `home-1920.png` |
+| `/aprobar` (Móvil CFO) | `aprobar-360.png` | `aprobar-390.png` | `aprobar-768.png` | `aprobar-1024.png` | `aprobar-1280.png` | `aprobar-1920.png` |
+| `/como-funciona` | `como-funciona-360.png` | `como-funciona-390.png` | `como-funciona-768.png` | `como-funciona-1024.png` | `como-funciona-1280.png` | `como-funciona-1920.png` |
+| `/proveedor` | `proveedor-360.png` | `proveedor-390.png` | `proveedor-768.png` | `proveedor-1024.png` | `proveedor-1280.png` | `proveedor-1920.png` |
+| `/video/intro` | `video-intro-360.png` | `video-intro-390.png` | `video-intro-768.png` | `video-intro-1024.png` | `video-intro-1280.png` | `video-intro-1920.png` |
+| `/video/cierre` | `video-cierre-360.png` | `video-cierre-390.png` | `video-cierre-768.png` | `video-cierre-1024.png` | `video-cierre-1280.png` | `video-cierre-1920.png` |
