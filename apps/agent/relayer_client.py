@@ -99,7 +99,7 @@ class RelayerClient:
         return {
             "signature": data.get("signature"),
             "status": data.get("status"),
-            "reason": data.get("reason"),
+            "reason": None if data.get("reason") in (None, "", "None") else data.get("reason"),
         }
 
     def _post_json(self, path: str, body: dict[str, Any]) -> dict[str, Any]:

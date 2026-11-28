@@ -267,6 +267,13 @@ export async function submitPaymentTx(txBase64: string): Promise<SubmitResult> {
     throw new RelayerError(400, "Firma del agente inválida");
   }
 
+  // Double payment: the PaymentRequest PDA ["invoice", company, sha256(invoice_id)] already exists.
+  // Answer like the program would (Rejected / DuplicateInvoice) instead of failing at simulation.
+  const existingRequest = paymentIx.keys[7]?.pubkey;
+  if (existingRequest && (await connection.getAccountInfo(existingRequest))) {
+    return { signature: "", status: "Rejected", reason: "DuplicateInvoice" };
+  }
+
   tx.partialSign(relayer);
   let signature: string;
   try {

@@ -19,7 +19,7 @@ if str(AGENT_DIR) not in sys.path:
 from agent import load_invoice, run_invoice_agent  # noqa: E402
 from relayer_client import DEMO_SCENARIOS, new_mock_state  # noqa: E402
 
-INVOICES_DIR = AGENT_DIR / "invoices"
+INVOICES_DIR = Path(os.environ.get("MANDATE_INVOICES_DIR") or AGENT_DIR / "invoices")
 
 SCENARIO_SPECS: dict[str, dict[str, Any]] = {
     "normal": {
@@ -98,6 +98,7 @@ def run_demo(
     *,
     mock: bool = False,
     live: bool = False,
+    stub_llm: bool = False,
     environ: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Execute one Mandate demo scenario using the JSON invoices and A1 agent."""
@@ -118,6 +119,11 @@ def run_demo(
             )
 
     mock_state = new_mock_state()
+    genai_client = None
+    if stub_llm:
+        from stub_llm import StubGenaiClient  # noqa: E402
+
+        genai_client = StubGenaiClient()
     steps: list[dict[str, Any]] = []
     for idx, (path, invoice) in enumerate(zip(invoice_paths, invoices), start=1):
         result = run_invoice_agent(
@@ -125,6 +131,7 @@ def run_demo(
             mock=use_mock,
             mock_paused=bool(spec["paused"] and use_mock),
             mock_state=mock_state,
+            genai_client=genai_client,
         )
         steps.append(
             {
@@ -160,6 +167,13 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         action="store_true",
         default=argparse.SUPPRESS,
         help="Fuerza ejecución contra RELAYER_URL, Pollar MCP y Gemini reales.",
+    )
+    common.add_argument(
+        "--stub-llm",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        dest="stub_llm",
+        help="Live contra el relayer real pero con un LLM determinista (sin GEMINI_API_KEY); implica --live.",
     )
     common.add_argument(
         "--json",
@@ -217,7 +231,8 @@ def main(argv: list[str] | None = None) -> int:
     report = run_demo(
         args.scenario,
         mock=bool(getattr(args, "mock", False)),
-        live=bool(getattr(args, "live", False)),
+        live=bool(getattr(args, "live", False)) or bool(getattr(args, "stub_llm", False)),
+        stub_llm=bool(getattr(args, "stub_llm", False)),
     )
 
     if getattr(args, "output_json", False):

@@ -1,0 +1,31 @@
+warning: use of deprecated method `anchor_lang::prelude::AccountInfo::<'a>::realloc`: Use AccountInfo::resize() instead
+  --> programs/mandate/src/lib.rs:20:1
+   |
+20 | #[program]
+   | ^^^^^^^^^^
+   |
+   = note: `#[warn(deprecated)]` on by default
+   = note: this warning originates in the attribute macro `program` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: `mandate` (lib) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 0.23s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running unittests src/lib.rs (/tmp/mandate-build/target/debug/deps/mandate-6a3a963b8f1ece4f)
+
+Found a 'test' script in the Anchor.toml. Running it as a test suite!
+
+Running test suite: "/tmp/mandate-build/Anchor.toml"
+
+
+
+  mandate
+    ✔ pago normal: se ejecuta (409ms)
+    ✔ prompt injection: proveedor no permitido queda Rejected y no se mueve dinero (406ms)
+    ✔ doble pago: la misma factura no se puede volver a registrar
+    ✔ pago grande: queda pendiente y el CFO lo aprueba (789ms)
+    ✔ solo el CFO puede aprobar (414ms)
+    ✔ kill switch: con la empresa en pausa todo pago queda Rejected (805ms)
+
+
+  6 passing (6s)
+
