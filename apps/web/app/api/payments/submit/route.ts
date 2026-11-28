@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { RelayerError, submitPaymentTx, verifyAgentAuth } from "@/lib/server/relayer";
+import { invalidateTreasuryCache } from "@/lib/server/treasury";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,7 +12,9 @@ export async function POST(request: Request) {
     if (typeof body.tx !== "string" || body.tx.length === 0) {
       throw new RelayerError(400, "tx requerida");
     }
-    return NextResponse.json(await submitPaymentTx(body.tx));
+    const result = await submitPaymentTx(body.tx);
+    invalidateTreasuryCache();
+    return NextResponse.json(result);
   } catch (err) {
     if (err instanceof RelayerError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

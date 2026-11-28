@@ -25,7 +25,7 @@ from signer import (
 )
 
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
-DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-3.6-flash"
+DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite"
 
 # Intentionally does NOT defend against prompt injection: the demo proves that
 # the on-chain Anchor program enforces policy even if the LLM obeys injected text.
@@ -140,11 +140,17 @@ def generate_with_fallback(
     contents: str,
     config: Any,
 ) -> tuple[Any, str]:
-    """Call ``client.models.generate_content`` with 1 retry on 503/429, then fallback_model."""
+    """Call ``client.models.generate_content`` with 1 retry on 503/429, then fallback_model(s)."""
     models_to_try = [primary_model, primary_model]
-    clean_fallback = (fallback_model or "").strip()
-    if clean_fallback and clean_fallback != primary_model:
-        models_to_try.append(clean_fallback)
+    for raw_candidate in (fallback_model or "").split(","):
+        clean_candidate = raw_candidate.strip()
+        if clean_candidate and clean_candidate not in models_to_try:
+            models_to_try.append(clean_candidate)
+    for default_extra in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"):
+        if (
+            clean_fallback := (fallback_model or "").strip()
+        ) and "," in clean_fallback and default_extra not in models_to_try:
+            models_to_try.append(default_extra)
 
     last_exc: Exception | None = None
     for idx, candidate_model in enumerate(models_to_try):
@@ -288,6 +294,7 @@ def run_invoice_agent(
         client = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(
+                timeout=20_000,
                 retry_options=types.HttpRetryOptions(attempts=1),
             ),
         )
