@@ -8,17 +8,24 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { POLLAR_ENABLED } from "@/components/PollarShell";
 import { INITIAL_COMPANY_STATE, INITIAL_PAYMENTS } from "@/lib/mock";
+import {
+  resolveSolanaNetwork,
+  type SolanaNetworkInfo,
+} from "@/lib/solana";
 import type {
   CompanyControlState,
   KillSwitchScope,
   PaymentRecord,
   RejectReason,
 } from "@/lib/types";
+
+const AUTO_REFRESH_INTERVAL_MS = 5000;
 
 interface PollarCfoBridge {
   solanaAddress: string | null;
@@ -101,6 +108,8 @@ interface TreasuryContextValue {
   isSubmittingTx: boolean;
   cfoAddress: string | null;
   canSignOnchain: boolean;
+  solanaNetwork: SolanaNetworkInfo;
+  lastUpdatedAt: Date | null;
   refreshTreasury: () => Promise<void>;
   toggleKillSwitch: (
     scope: KillSwitchScope,
@@ -137,15 +146,25 @@ function base64ToUint8Array(b64: string): Uint8Array {
   return bytes;
 }
 
-function getClientConnection(): Connection {
+function getClientConnection(rpcUrl?: string): Connection {
   const url =
-    process.env.NEXT_PUBLIC_SOLANA_RPC ?? "https://api.devnet.solana.com";
+    rpcUrl ??
+    process.env.NEXT_PUBLIC_SOLANA_RPC ??
+    "https://api.devnet.solana.com";
   return new Connection(url, "confirmed");
 }
 
-function TreasuryStateManager({ children }: { children: ReactNode }) {
+function TreasuryStateManager({
+  children,
+  rpcUrl,
+}: {
+  children: ReactNode;
+  rpcUrl?: string;
+}) {
   const { solanaAddress, canSignSolana, signSolanaTransaction } =
     useContext(PollarBridgeContext);
+
+  const solanaNetwork = useMemo(() => resolveSolanaNetwork(rpcUrl), [rpcUrl]);
 
   const [companyState, setCompanyState] =
     useState<CompanyControlState>(cloneInitialCompany);
@@ -155,9 +174,21 @@ function TreasuryStateManager({ children }: { children: ReactNode }) {
   const [isOnchain, setIsOnchain] = useState(false);
   const [isLoadingTreasury, setIsLoadingTreasury] = useState(false);
   const [isSubmittingTx, setIsSubmittingTx] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 
-  const refreshTreasury = useCallback(async () => {
-    setIsLoadingTreasury(true);
+  const isFetchingRef = useRef(false);
+  const isSubmittingRef = useRef(false);
+
+  useEffect(() => {
+    isSubmittingRef.current = isSubmittingTx;
+  }, [isSubmittingTx]);
+
+  const fetchTreasury = useCallback(async (silent = false) => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
+    if (!silent) {
+      setIsLoadingTreasury(true);
+    }
     try {
       const res = await fetch("/api/treasury", { cache: "no-store" });
       if (res.status === 503) {
@@ -178,17 +209,38 @@ function TreasuryStateManager({ children }: { children: ReactNode }) {
         setPayments(data.payments);
         setCompanyPda(data.company ?? null);
         setIsOnchain(true);
+        setLastUpdatedAt(new Date());
       }
     } catch {
       setIsOnchain(false);
     } finally {
-      setIsLoadingTreasury(false);
+      isFetchingRef.current = false;
+      if (!silent) {
+        setIsLoadingTreasury(false);
+      }
     }
   }, []);
 
+  const refreshTreasury = useCallback(async () => {
+    await fetchTreasury(false);
+  }, [fetchTreasury]);
+
   useEffect(() => {
-    void refreshTreasury();
-  }, [refreshTreasury]);
+    const initialTimer = window.setTimeout(() => {
+      void fetchTreasury(true);
+    }, 0);
+
+    const intervalId = window.setInterval(() => {
+      if (!isSubmittingRef.current) {
+        void fetchTreasury(true);
+      }
+    }, AUTO_REFRESH_INTERVAL_MS);
+
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(intervalId);
+    };
+  }, [fetchTreasury]);
 
   const executeCfoTx = useCallback(
     async (payload: Record<string, unknown>): Promise<CfoTxOutcome> => {
@@ -215,7 +267,7 @@ function TreasuryStateManager({ children }: { children: ReactNode }) {
         }
 
         const signedBase64 = await signSolanaTransaction(data.tx);
-        const connection = getClientConnection();
+        const connection = getClientConnection(solanaNetwork.rpcUrl);
         const rawTx = base64ToUint8Array(signedBase64);
         const signature = await connection.sendRawTransaction(rawTx, {
           skipPreflight: false,
@@ -240,7 +292,13 @@ function TreasuryStateManager({ children }: { children: ReactNode }) {
         setIsSubmittingTx(false);
       }
     },
-    [canSignSolana, solanaAddress, signSolanaTransaction, refreshTreasury],
+    [
+      canSignSolana,
+      solanaAddress,
+      signSolanaTransaction,
+      refreshTreasury,
+      solanaNetwork.rpcUrl,
+    ],
   );
 
   const toggleKillSwitch = useCallback(
@@ -424,6 +482,8 @@ function TreasuryStateManager({ children }: { children: ReactNode }) {
       isSubmittingTx,
       cfoAddress: solanaAddress,
       canSignOnchain: canSignSolana,
+      solanaNetwork,
+      lastUpdatedAt,
       refreshTreasury,
       toggleKillSwitch,
       approvePayment,
@@ -439,6 +499,8 @@ function TreasuryStateManager({ children }: { children: ReactNode }) {
       isSubmittingTx,
       solanaAddress,
       canSignSolana,
+      solanaNetwork,
+      lastUpdatedAt,
       refreshTreasury,
       toggleKillSwitch,
       approvePayment,
@@ -454,10 +516,16 @@ function TreasuryStateManager({ children }: { children: ReactNode }) {
   );
 }
 
-export function TreasuryProvider({ children }: { children: ReactNode }) {
+export function TreasuryProvider({
+  children,
+  rpcUrl,
+}: {
+  children: ReactNode;
+  rpcUrl?: string;
+}) {
   return (
     <PollarBridge>
-      <TreasuryStateManager>{children}</TreasuryStateManager>
+      <TreasuryStateManager rpcUrl={rpcUrl}>{children}</TreasuryStateManager>
     </PollarBridge>
   );
 }

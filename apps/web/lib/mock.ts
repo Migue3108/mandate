@@ -15,18 +15,20 @@ export const PAYMENT_STATUS_META: Record<
 > = {
   Executed: {
     label: "Ejecutado",
-    badgeClass: "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20",
-    dotClass: "bg-emerald-500",
+    badgeClass:
+      "bg-emerald-100 text-emerald-900 ring-1 ring-inset ring-emerald-600/30",
+    dotClass: "bg-emerald-600",
   },
   Rejected: {
     label: "Rechazado",
-    badgeClass: "bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/20",
-    dotClass: "bg-red-500",
+    badgeClass: "bg-red-100 text-red-900 ring-1 ring-inset ring-red-600/30",
+    dotClass: "bg-red-600",
   },
   PendingApproval: {
-    label: "Pendiente",
-    badgeClass: "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/25",
-    dotClass: "bg-amber-500",
+    label: "Pendiente de aprobación",
+    badgeClass:
+      "bg-amber-100 text-amber-950 ring-1 ring-inset ring-amber-600/35",
+    dotClass: "bg-amber-600",
   },
 };
 
@@ -64,7 +66,8 @@ export function formatTimestamp(isoString: string): string {
 }
 
 export function getRejectReasonLabel(reason?: RejectReason): string {
-  return reason && reason !== "None" ? REJECT_REASON_LABELS[reason] : "—";
+  if (!reason || reason === "None") return "—";
+  return REJECT_REASON_LABELS[reason] ?? reason;
 }
 
 export const INITIAL_COMPANY_STATE: CompanyControlState = {

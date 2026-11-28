@@ -8,7 +8,8 @@ import {
   formatUsdc,
   getRejectReasonLabel,
 } from "@/lib/mock";
-import type { PaymentStatus } from "@/lib/types";
+import { getPaymentExplorerUrl } from "@/lib/solana";
+import type { PaymentStatus, RejectReason } from "@/lib/types";
 
 type StatusFilter = "All" | PaymentStatus;
 
@@ -19,8 +20,55 @@ const FILTER_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: "Rejected", label: "Rechazados" },
 ];
 
+function ReasonDetail({
+  status,
+  reason,
+}: {
+  status: PaymentStatus;
+  reason?: RejectReason;
+}) {
+  const hasReason = Boolean(reason && reason !== "None");
+  const reasonLabel = getRejectReasonLabel(reason);
+
+  if (status === "Rejected") {
+    return (
+      <div className="inline-flex flex-col gap-0.5 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs">
+        <span className="font-semibold text-red-900">
+          {hasReason ? reasonLabel : "Rechazado por política"}
+        </span>
+        {hasReason ? (
+          <span className="font-mono text-[10px] font-medium text-red-700">
+            {reason}
+          </span>
+        ) : null}
+      </div>
+    );
+  }
+
+  if (status === "PendingApproval") {
+    return (
+      <div className="inline-flex flex-col gap-0.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs">
+        <span className="font-semibold text-amber-950">
+          {hasReason ? reasonLabel : "Requiere autorización CFO"}
+        </span>
+        {hasReason ? (
+          <span className="font-mono text-[10px] font-medium text-amber-800">
+            {reason}
+          </span>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <span className="text-xs font-medium text-emerald-700">
+      Dentro de política
+    </span>
+  );
+}
+
 export function PaymentsTable() {
-  const { payments } = useTreasury();
+  const { payments, solanaNetwork } = useTreasury();
   const [filter, setFilter] = useState<StatusFilter>("All");
 
   const counts = useMemo(
@@ -49,15 +97,24 @@ export function PaymentsTable() {
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2
-            id="payments-table-heading"
-            className="text-base font-semibold text-slate-900 sm:text-lg"
-          >
-            Movimientos de pagos por agentes
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2
+              id="payments-table-heading"
+              className="text-base font-semibold text-slate-900 sm:text-lg"
+            >
+              Movimientos de pagos por agentes
+            </h2>
+            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+              <span
+                className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500"
+                aria-hidden="true"
+              />
+              Auto-refresco 5 s
+            </span>
+          </div>
           <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
-            Auditoría de facturas procesadas, bloqueos de política y solicitudes
-            en espera.
+            Auditoría en tiempo real de facturas procesadas, bloqueos de
+            política y solicitudes en espera.
           </p>
         </div>
 
@@ -100,11 +157,20 @@ export function PaymentsTable() {
           {/* Vista móvil en tarjetas apiladas */}
           <div className="mt-4 space-y-3 md:hidden">
             {filteredPayments.map((payment) => {
-              const reasonText = getRejectReasonLabel(payment.reason);
+              const explorer = getPaymentExplorerUrl(
+                payment,
+                solanaNetwork.rpcUrl,
+              );
               return (
                 <article
                   key={payment.id}
-                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+                  className={`rounded-xl border p-3.5 ${
+                    payment.status === "Rejected"
+                      ? "border-red-200 bg-red-50/30"
+                      : payment.status === "PendingApproval"
+                        ? "border-amber-200 bg-amber-50/30"
+                        : "border-slate-200 bg-slate-50/70"
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -127,28 +193,27 @@ export function PaymentsTable() {
                     </p>
                   </div>
 
-                  <dl className="mt-2.5 grid grid-cols-2 gap-2 border-t border-slate-200/80 pt-2.5 text-xs">
-                    <div>
-                      <dt className="text-slate-500">Agente</dt>
-                      <dd className="font-medium text-slate-800">
-                        {payment.agentName}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-slate-500">Motivo</dt>
-                      <dd
-                        className={`font-medium ${
-                          payment.status === "Rejected"
-                            ? "text-red-700"
-                            : payment.status === "PendingApproval"
-                              ? "text-amber-800"
-                              : "text-slate-600"
-                        }`}
-                      >
-                        {reasonText}
-                      </dd>
-                    </div>
-                  </dl>
+                  <div className="mt-2.5 border-t border-slate-200/80 pt-2.5">
+                    <ReasonDetail
+                      status={payment.status}
+                      reason={payment.reason}
+                    />
+                  </div>
+
+                  <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-200/80 pt-2.5 text-xs">
+                    <span className="font-medium text-slate-700">
+                      {payment.agentName}
+                    </span>
+                    <a
+                      href={explorer.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-950"
+                    >
+                      <span>Explorer</span>
+                      <span aria-hidden="true">↗</span>
+                    </a>
+                  </div>
                 </article>
               );
             })}
@@ -164,16 +229,24 @@ export function PaymentsTable() {
                   <th className="px-3 py-3">Proveedor</th>
                   <th className="px-3 py-3 text-right">Monto</th>
                   <th className="px-3 py-3">Estado</th>
-                  <th className="py-3 pl-3">Motivo</th>
+                  <th className="px-3 py-3">Motivo</th>
+                  <th className="py-3 pl-3 text-right">Explorer</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredPayments.map((payment) => {
-                  const reasonText = getRejectReasonLabel(payment.reason);
+                  const explorer = getPaymentExplorerUrl(
+                    payment,
+                    solanaNetwork.rpcUrl,
+                  );
                   return (
                     <tr
                       key={payment.id}
-                      className="transition-colors hover:bg-slate-50/80"
+                      className={`transition-colors ${
+                        payment.status === "Rejected"
+                          ? "bg-red-50/25 hover:bg-red-50/50"
+                          : "hover:bg-slate-50/80"
+                      }`}
                     >
                       <td className="py-3.5 pr-4 align-top">
                         <p className="font-semibold text-slate-900">
@@ -205,18 +278,25 @@ export function PaymentsTable() {
                       <td className="px-3 py-3.5 align-top">
                         <StatusBadge status={payment.status} />
                       </td>
-                      <td className="py-3.5 pl-3 align-top text-xs">
-                        <span
-                          className={
-                            payment.status === "Rejected"
-                              ? "font-medium text-red-700"
-                              : payment.status === "PendingApproval"
-                                ? "font-medium text-amber-800"
-                                : "text-slate-500"
-                          }
+                      <td className="px-3 py-3.5 align-top">
+                        <ReasonDetail
+                          status={payment.status}
+                          reason={payment.reason}
+                        />
+                      </td>
+                      <td className="py-3.5 pl-3 text-right align-top whitespace-nowrap">
+                        <a
+                          href={explorer.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`Abrir en Solana Explorer (${solanaNetwork.label})`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-950"
                         >
-                          {reasonText}
-                        </span>
+                          <span>
+                            {explorer.kind === "address" ? "Cuenta" : "Tx"}
+                          </span>
+                          <span aria-hidden="true">↗</span>
+                        </a>
                       </td>
                     </tr>
                   );

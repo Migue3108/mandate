@@ -8,7 +8,7 @@ import { useTreasury } from "@/components/TreasuryProvider";
 import { formatUsdc } from "@/lib/mock";
 
 export function CfoDashboard() {
-  const { companyState, payments, pendingCount } = useTreasury();
+  const { companyState, payments, pendingCount, isOnchain } = useTreasury();
 
   const dailySpentTotal = companyState.departments.reduce(
     (sum, dept) => sum + dept.dailySpentUsdc,
@@ -56,7 +56,9 @@ export function CfoDashboard() {
       >
         <article className="rounded-2xl bg-slate-950 p-4 text-white shadow-xs sm:p-5">
           <p className="text-xs font-medium text-slate-400">
-            Saldo en bóveda (simulado)
+            {isOnchain
+              ? "Saldo en bóveda (USDC on-chain)"
+              : "Saldo en bóveda (simulado)"}
           </p>
           <p className="mt-2 text-2xl font-bold tracking-tight">
             {formatUsdc(companyState.treasuryBalanceUsdc)}
