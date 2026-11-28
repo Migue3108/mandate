@@ -160,7 +160,7 @@ Ninguna llave se imprimió ni se subió a git (`.env`, `.env.local` y `keys/` es
 | Rediseño frontend estilo solana.com | ✅ Aceptado tras 3 iteraciones de auditoría | `docs/build/redesign.md`, `docs/informe/capturas-redesign/` (6 páginas × 6 anchos) |
 | Seguridad final | ✅ 5 Medium corregidos con tests | `docs/security-review-final.md` |
 | README para jueces + guion 1:50 | ✅ | `README.md`, `docs/README-en.md`, `docs/demo-script.md` |
-| Integración Pollar profunda (envío USDC patrocinado, Server API) | 🔄 En curso (A32, Gemini) | — |
+| Integración Pollar profunda (envío USDC patrocinado, Server API) | Aceptado (A32) | docs/build/pollar-api-notes.md; sendPayment chain SOLANA + GET /v3/wallets; lint/build exit 0; 15 tests |
 
 **Cuotas Antigravity (02:50):** Claude/GPT agotada (semanal 0 %, sin overages). Gemini 5 h 12 % (reinicia ~04:45), semanal 56 %.
 
