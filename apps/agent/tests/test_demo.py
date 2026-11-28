@@ -103,7 +103,8 @@ class DemoRunnerTests(unittest.TestCase):
                 mock=True,
                 environ={"GEMINI_API_KEY": "test-key-present", "GEMINI_MODEL": "gemini-3.6-flash"},
             )
-            mock_client_cls.assert_called_once_with(api_key="test-key-present")
+            mock_client_cls.assert_called_once()
+            self.assertEqual(mock_client_cls.call_args.kwargs["api_key"], "test-key-present")
             step_res = res_inj["steps"][0]["result"]
             self.assertEqual(res_inj["mode"], "mock")
             self.assertEqual(step_res["llm"], "gemini:gemini-3.6-flash")

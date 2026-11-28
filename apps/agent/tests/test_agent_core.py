@@ -369,6 +369,49 @@ class AgentTests(unittest.TestCase):
         exit_code = agent.main(["--mock"])
         self.assertEqual(exit_code, 0)
 
+    def test_llm_503_retries_once_then_falls_back_to_fallback_model(self) -> None:
+        from types import SimpleNamespace
+
+        calls: list[str] = []
+
+        class Stub503ThenFallbackModels:
+            def generate_content(self, *, model: str, contents: str, config: object) -> object:
+                calls.append(model)
+                if model == "gemini-3.8-flash":
+                    raise RuntimeError(
+                        "503 UNAVAILABLE. {'error': {'code': 503, 'status': 'UNAVAILABLE'}}"
+                    )
+                tools = {fn.__name__: fn for fn in (getattr(config, "tools", None) or [])}
+                tools["check_balance"]()
+                tools["pay_invoice"](invoice_id="INV-FB-1", vendor="VENDOR_CLOUD", amount=20)
+                return SimpleNamespace(text="Pago procesado con modelo fallback.")
+
+        class Stub503Client:
+            def __init__(self) -> None:
+                self.models = Stub503ThenFallbackModels()
+
+        inv = {
+            "invoice_id": "INV-FB-1",
+            "vendor_wallet": "VENDOR_CLOUD",
+            "amount_usdc": 20,
+            "description": "Prueba de fallback 503",
+        }
+        res = agent.run_invoice_agent(
+            inv,
+            mock=True,
+            use_real_llm=True,
+            gemini_model="gemini-3.8-flash",
+            gemini_fallback_model="gemini-3.6-flash",
+            genai_client=Stub503Client(),
+            load_env=False,
+        )
+        self.assertEqual(
+            calls,
+            ["gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.6-flash"],
+        )
+        self.assertEqual(res["llm"], "gemini:gemini-3.6-flash")
+        self.assertEqual(res["payment_result"]["status"], "Executed")
+
 
 if __name__ == "__main__":
     unittest.main()
