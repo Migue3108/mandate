@@ -144,6 +144,38 @@ class DemoRunnerTests(unittest.TestCase):
             self.assertEqual(demo.main(["--mock", "inyeccion", "--json"]), 0)
             self.assertEqual(demo.main(["doble"]), 0)
 
+    def test_devnet_invoices_dir_and_profile_and_new_scenarios(self) -> None:
+        self.assertEqual(
+            demo.resolve_invoices_dir(invoices_dir="invoices-devnet", environ={}),
+            demo.DEVNET_INVOICES_DIR,
+        )
+        self.assertEqual(
+            demo.resolve_invoices_dir(environ={"DEMO_PROFILE": "devnet"}),
+            demo.DEVNET_INVOICES_DIR,
+        )
+
+        normal_dev = demo.run_demo("normal", mock=True, invoices_dir="invoices-devnet", environ={})
+        self.assertEqual(normal_dev["steps"][0]["result"]["invoice"]["amount"], 5)
+        self.assertEqual(normal_dev["payment_result"]["status"], "Executed")
+
+        dup_dev = demo.run_demo("duplicada", mock=True, profile="devnet", environ={})
+        self.assertEqual(dup_dev["steps"][0]["invoice_file"], "02_duplicada.json")
+        self.assertEqual(dup_dev["payment_result"]["status"], "Rejected")
+        self.assertEqual(dup_dev["payment_result"]["reason"], "DuplicateInvoice")
+
+        grande_dev = demo.run_demo("grande", mock=True, environ={"DEMO_PROFILE": "devnet"})
+        self.assertEqual(grande_dev["steps"][0]["result"]["invoice"]["amount"], 9)
+        self.assertEqual(grande_dev["payment_result"]["status"], "PendingApproval")
+
+        hosting_dev = demo.run_demo("hosting", mock=True, invoices_dir="invoices-devnet", environ={})
+        self.assertEqual(hosting_dev["steps"][0]["invoice_file"], "04_hosting.json")
+        self.assertEqual(hosting_dev["steps"][0]["result"]["invoice"]["amount"], 3)
+        self.assertEqual(hosting_dev["payment_result"]["status"], "Executed")
+
+        inj_dev = demo.run_demo("inyeccion", mock=True, invoices_dir="invoices-devnet", environ={})
+        self.assertEqual(inj_dev["payment_result"]["status"], "Rejected")
+        self.assertEqual(inj_dev["payment_result"]["reason"], "VendorNotAllowed")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -25,6 +25,19 @@ import {
 
 const USDC_DECIMALS = 6;
 const USDC_DIVISOR = 10 ** USDC_DECIMALS;
+const TREASURY_CACHE_TTL_MS = 3000;
+
+interface TreasuryCacheEntry {
+  snapshot: TreasurySnapshot;
+  expiresAt: number;
+}
+
+let treasurySnapshotCache: TreasuryCacheEntry | null = null;
+let treasuryInflightPromise: Promise<TreasurySnapshot> | null = null;
+
+export function invalidateTreasuryCache(): void {
+  treasurySnapshotCache = null;
+}
 
 function toUsdc(raw: unknown): number {
   if (BN.isBN(raw)) return Number((raw as BN).toString()) / USDC_DIVISOR;
@@ -127,8 +140,34 @@ interface MemcmpFilter {
 /**
  * F-06: Resolves the exact Company PDA derived from COMPANY_ADMIN_PUBKEY without
  * falling back to `companies[0]`, and filters child accounts on-chain via `memcmp`.
+ * Uses a 3-second in-memory snapshot cache to avoid burst `getProgramAccounts` RPC calls.
  */
 export async function fetchOnchainTreasury(): Promise<TreasurySnapshot> {
+  const now = Date.now();
+  if (treasurySnapshotCache && now < treasurySnapshotCache.expiresAt) {
+    return treasurySnapshotCache.snapshot;
+  }
+  if (treasuryInflightPromise) {
+    return treasuryInflightPromise;
+  }
+
+  treasuryInflightPromise = (async () => {
+    try {
+      const snapshot = await loadOnchainTreasuryUncached();
+      treasurySnapshotCache = {
+        snapshot,
+        expiresAt: Date.now() + TREASURY_CACHE_TTL_MS,
+      };
+      return snapshot;
+    } finally {
+      treasuryInflightPromise = null;
+    }
+  })();
+
+  return treasuryInflightPromise;
+}
+
+async function loadOnchainTreasuryUncached(): Promise<TreasurySnapshot> {
   const connection = getConnection();
   const program = requireProgram(connection);
   const companyPubkey = requireExpectedCompanyPda(program.programId);

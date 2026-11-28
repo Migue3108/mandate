@@ -227,18 +227,31 @@ function TreasuryStateManager({
 
   useEffect(() => {
     const initialTimer = window.setTimeout(() => {
-      void fetchTreasury(true);
+      if (typeof document === "undefined" || document.visibilityState !== "hidden") {
+        void fetchTreasury(true);
+      }
     }, 0);
 
     const intervalId = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
       if (!isSubmittingRef.current) {
         void fetchTreasury(true);
       }
     }, AUTO_REFRESH_INTERVAL_MS);
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible" && !isSubmittingRef.current) {
+        void fetchTreasury(true);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
     return () => {
       window.clearTimeout(initialTimer);
       window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [fetchTreasury]);
 

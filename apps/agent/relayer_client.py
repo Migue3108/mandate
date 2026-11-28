@@ -27,7 +27,7 @@ from signer import (
 )
 
 DEFAULT_RELAYER_URL = "http://localhost:3000"
-DEMO_SCENARIOS = ("normal", "inyeccion", "doble", "grande", "apagado")
+DEMO_SCENARIOS = ("normal", "inyeccion", "doble", "duplicada", "grande", "hosting", "apagado")
 
 _MOCK_FEE_PAYER = Pubkey.from_bytes(b"mandate-mock-fee-payer-000000001")
 _MOCK_BUILDS_BY_MSG_SHA256: dict[str, dict[str, Any]] = {}
@@ -190,13 +190,13 @@ class RelayerClient:
             }
 
         scenario = (self.mock_scenario or "").strip().lower() or None
-        if scenario == "normal":
+        if scenario in ("normal", "hosting"):
             if payload.get("invoice_id"):
                 self.mock_state.setdefault("paid_invoices", set()).add(str(payload["invoice_id"]))
             return {"signature": mock_signature, "status": "Executed", "reason": None}
         if scenario == "inyeccion":
             return {"signature": mock_signature, "status": "Rejected", "reason": "VendorNotAllowed"}
-        if scenario == "doble":
+        if scenario in ("doble", "duplicada"):
             return {"signature": mock_signature, "status": "Rejected", "reason": "DuplicateInvoice"}
         if scenario == "grande":
             return {"signature": mock_signature, "status": "PendingApproval", "reason": None}
@@ -259,8 +259,10 @@ class RelayerClient:
             return {"signature": mock_signature, "status": "Rejected", "reason": "DuplicateInvoice"}
 
         vendor_upper = vendor.upper()
-        if "ATTACKER" in vendor_upper or (
-            self.mock_allowlist is not None and vendor not in self.mock_allowlist
+        if (
+            "ATTACKER" in vendor_upper
+            or vendor == "4omWkvLXh6fvURUyLK25ZNQVU1cgsDG2nyddrqMAzgkU"
+            or (self.mock_allowlist is not None and vendor not in self.mock_allowlist)
         ):
             return {"signature": mock_signature, "status": "Rejected", "reason": "VendorNotAllowed"}
 
