@@ -22,12 +22,14 @@ function KillSwitchRow({
   title,
   subtitle,
   paused,
+  disabled,
   inheritedPauseNote,
   onRequestToggle,
 }: {
   title: string;
   subtitle: string;
   paused: boolean;
+  disabled: boolean;
   inheritedPauseNote?: string;
   onRequestToggle: () => void;
 }) {
@@ -62,8 +64,14 @@ function KillSwitchRow({
 
       <button
         type="button"
+        disabled={disabled}
+        title={
+          disabled
+            ? "Conecta Phantom vía Pollar para usar el interruptor de emergencia"
+            : undefined
+        }
         onClick={onRequestToggle}
-        className={`min-h-10 shrink-0 rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
+        className={`min-h-10 shrink-0 rounded-xl px-4 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
           paused
             ? "bg-emerald-600 text-white hover:bg-emerald-700"
             : "bg-red-600 text-white hover:bg-red-700"
@@ -76,10 +84,16 @@ function KillSwitchRow({
 }
 
 export function KillSwitch() {
-  const { companyState, toggleKillSwitch } = useTreasury();
+  const {
+    companyState,
+    canSignOnchain,
+    isSubmittingTx,
+    toggleKillSwitch,
+  } = useTreasury();
   const [activeScope, setActiveScope] = useState<KillSwitchScope>("company");
   const [pendingAction, setPendingAction] =
     useState<PendingConfirmation | null>(null);
+  const [txError, setTxError] = useState<string | null>(null);
 
   const pausedDepartmentsCount = companyState.departments.filter(
     (dept) => dept.paused,
@@ -88,9 +102,17 @@ export function KillSwitch() {
     (agent) => agent.paused,
   ).length;
 
-  function handleConfirm() {
+  async function handleConfirm() {
     if (!pendingAction) return;
-    toggleKillSwitch(pendingAction.scope, pendingAction.targetId);
+    setTxError(null);
+    const res = await toggleKillSwitch(
+      pendingAction.scope,
+      pendingAction.targetId,
+    );
+    if (!res.ok) {
+      setTxError(res.error ?? "No se pudo actualizar el estado de pausa.");
+      return;
+    }
     setPendingAction(null);
   }
 
@@ -160,6 +182,19 @@ export function KillSwitch() {
         </div>
       </div>
 
+      {!canSignOnchain ? (
+        <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
+          Conecta Phantom vía Pollar para pausar o reactivar la empresa,
+          departamentos o agentes.
+        </p>
+      ) : null}
+
+      {txError ? (
+        <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
+          {txError}
+        </p>
+      ) : null}
+
       <div className="mt-4 space-y-2.5">
         {activeScope === "company" ? (
           <KillSwitchRow
@@ -170,6 +205,7 @@ export function KillSwitch() {
                 : "La tesorería general permite pagos dentro de las políticas configuradas."
             }
             paused={companyState.paused}
+            disabled={!canSignOnchain || isSubmittingTx}
             onRequestToggle={() =>
               setPendingAction({
                 scope: "company",
@@ -187,6 +223,7 @@ export function KillSwitch() {
                 title={dept.name}
                 subtitle={`Límite del periodo: ${formatUsdc(dept.limitUsdc)} · Tope diario: ${formatUsdc(dept.dailyLimitUsdc)}`}
                 paused={dept.paused}
+                disabled={!canSignOnchain || isSubmittingTx}
                 inheritedPauseNote={
                   companyState.paused && !dept.paused
                     ? "Bloqueado actualmente por pausa global de empresa."
@@ -222,6 +259,7 @@ export function KillSwitch() {
                   title={agent.name}
                   subtitle={`${agent.departmentName} · Límite/tx: ${formatUsdc(agent.perTxLimitUsdc)} · Wallet: ${agent.walletMock}`}
                   paused={agent.paused}
+                  disabled={!canSignOnchain || isSubmittingTx}
                   inheritedPauseNote={inheritedPauseNote}
                   onRequestToggle={() =>
                     setPendingAction({
@@ -281,6 +319,7 @@ export function KillSwitch() {
             <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button
                 type="button"
+                disabled={isSubmittingTx}
                 onClick={() => setPendingAction(null)}
                 className="min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
@@ -288,16 +327,19 @@ export function KillSwitch() {
               </button>
               <button
                 type="button"
-                onClick={handleConfirm}
-                className={`min-h-11 rounded-xl px-4 py-2.5 text-sm font-semibold text-white ${
+                disabled={!canSignOnchain || isSubmittingTx}
+                onClick={() => void handleConfirm()}
+                className={`min-h-11 rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 ${
                   pendingAction.willPause
                     ? "bg-red-600 hover:bg-red-700"
                     : "bg-emerald-600 hover:bg-emerald-700"
                 }`}
               >
-                {pendingAction.willPause
-                  ? "Confirmar pausa"
-                  : "Confirmar reactivación"}
+                {isSubmittingTx
+                  ? "Firmando…"
+                  : pendingAction.willPause
+                    ? "Confirmar pausa"
+                    : "Confirmar reactivación"}
               </button>
             </div>
           </div>

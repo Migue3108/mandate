@@ -1,0 +1,428 @@
+import "server-only";
+import { BN } from "@coral-xyz/anchor";
+import { TOKEN_PROGRAM_ID, getAccount, getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { PublicKey, Transaction } from "@solana/web3.js";
+import type {
+  AgentSummary,
+  CompanyControlState,
+  DepartmentBudget,
+  PaymentRecord,
+  PaymentStatus,
+  RejectReason,
+} from "@/lib/types";
+import {
+  DEFAULT_USDC_MINT,
+  RelayerError,
+  getConnection,
+  parsePubkey,
+  requireProgram,
+} from "./relayer";
+
+const USDC_DECIMALS = 6;
+const USDC_DIVISOR = 10 ** USDC_DECIMALS;
+
+function toUsdc(raw: unknown): number {
+  if (BN.isBN(raw)) return Number((raw as BN).toString()) / USDC_DIVISOR;
+  if (typeof raw === "bigint") return Number(raw) / USDC_DIVISOR;
+  if (typeof raw === "number") return raw / USDC_DIVISOR;
+  if (typeof raw === "string") return Number(raw) / USDC_DIVISOR;
+  if (raw && typeof raw === "object" && "toString" in raw) {
+    return Number(String(raw)) / USDC_DIVISOR;
+  }
+  return 0;
+}
+
+function shortenKey(pk: PublicKey | string): string {
+  const s = typeof pk === "string" ? pk : pk.toBase58();
+  return `${s.slice(0, 4)}…${s.slice(-4)}`;
+}
+
+function pascalEnum<T extends string>(obj: unknown, fallback: T): T {
+  if (obj && typeof obj === "object") {
+    const key = Object.keys(obj)[0];
+    if (key) return (key.charAt(0).toUpperCase() + key.slice(1)) as T;
+  }
+  return fallback;
+}
+
+function invoiceHex(hash: number[] | Uint8Array): string {
+  const hex = Buffer.from(hash).toString("hex").slice(0, 8).toUpperCase();
+  return `FAC-${hex}`;
+}
+
+export interface TreasurySnapshot {
+  company: string;
+  approver: string;
+  companyState: CompanyControlState;
+  payments: PaymentRecord[];
+}
+
+interface RawAccount<T> {
+  publicKey: PublicKey;
+  account: T;
+}
+
+interface CompanyAccount {
+  admin: PublicKey;
+  approver: PublicKey;
+  usdcMint: PublicKey;
+  vault: PublicKey;
+  paused: boolean;
+  bump: number;
+}
+
+interface DepartmentAccount {
+  company: PublicKey;
+  name: string;
+  budgetPerPeriod: BN;
+  periodSecs: BN;
+  periodStart: BN;
+  spentInPeriod: BN;
+  paused: boolean;
+  bump: number;
+}
+
+interface AgentPolicyAccount {
+  company: PublicKey;
+  department: PublicKey;
+  agent: PublicKey;
+  maxPerTx: BN;
+  maxPerDay: BN;
+  approvalThreshold: BN;
+  hourStartUtc: number;
+  hourEndUtc: number;
+  dayStart: BN;
+  spentToday: BN;
+  paused: boolean;
+  bump: number;
+}
+
+interface PaymentRequestAccount {
+  company: PublicKey;
+  department: PublicKey;
+  agentPolicy: PublicKey;
+  agent: PublicKey;
+  vendor: PublicKey;
+  invoiceHash: number[];
+  amount: BN;
+  status: unknown;
+  reason: unknown;
+  createdAt: BN;
+  resolvedAt: BN;
+  bump: number;
+}
+
+function resolveCompanyPda(
+  companies: RawAccount<CompanyAccount>[],
+  programId: PublicKey,
+): RawAccount<CompanyAccount> {
+  const adminRaw = process.env.COMPANY_ADMIN_PUBKEY;
+  if (adminRaw) {
+    const admin = parsePubkey(adminRaw, "COMPANY_ADMIN_PUBKEY");
+    const [expected] = PublicKey.findProgramAddressSync(
+      [Buffer.from("company"), admin.toBuffer()],
+      programId,
+    );
+    const match = companies.find((c) => c.publicKey.equals(expected));
+    if (match) return match;
+  }
+  if (companies.length === 0) {
+    throw new RelayerError(503, "Cuenta Company no inicializada on-chain");
+  }
+  return companies[0];
+}
+
+/**
+ * Reads Company, Department, AgentPolicy, PaymentRequest and Vault balance on-chain
+ * using `program.account.X.all()` filtered by company, mapped to `lib/types.ts`.
+ */
+export async function fetchOnchainTreasury(): Promise<TreasurySnapshot> {
+  const connection = getConnection();
+  const program = requireProgram(connection);
+  const accountsNs = program.account as Record<
+    string,
+    { all: () => Promise<RawAccount<unknown>[]> }
+  >;
+
+  const [rawCompanies, rawDepts, rawAgents, rawRequests] = await Promise.all([
+    accountsNs.company.all() as Promise<RawAccount<CompanyAccount>[]>,
+    accountsNs.department.all() as Promise<RawAccount<DepartmentAccount>[]>,
+    accountsNs.agentPolicy.all() as Promise<RawAccount<AgentPolicyAccount>[]>,
+    accountsNs.paymentRequest.all() as Promise<RawAccount<PaymentRequestAccount>[]>,
+  ]);
+
+  const companyEntry = resolveCompanyPda(rawCompanies, program.programId);
+  const companyPubkey = companyEntry.publicKey;
+  const companyAcc = companyEntry.account;
+
+  let treasuryBalanceUsdc = 0;
+  try {
+    const vaultAcc = await getAccount(connection, companyAcc.vault);
+    treasuryBalanceUsdc = Number(vaultAcc.amount) / USDC_DIVISOR;
+  } catch {
+    treasuryBalanceUsdc = 0;
+  }
+
+  const deptsForCompany = rawDepts.filter((d) =>
+    d.account.company.equals(companyPubkey),
+  );
+  const agentsForCompany = rawAgents.filter((a) =>
+    a.account.company.equals(companyPubkey),
+  );
+  const requestsForCompany = rawRequests.filter((r) =>
+    r.account.company.equals(companyPubkey),
+  );
+
+  const deptNameByKey = new Map<string, string>();
+  for (const d of deptsForCompany) {
+    deptNameByKey.set(d.publicKey.toBase58(), d.account.name);
+  }
+
+  const agents: AgentSummary[] = agentsForCompany.map((a) => {
+    const pdaKey = a.publicKey.toBase58();
+    const deptKey = a.account.department.toBase58();
+    const deptName = deptNameByKey.get(deptKey) ?? shortenKey(a.account.department);
+    const hours =
+      a.account.hourStartUtc === a.account.hourEndUtc
+        ? "24h UTC"
+        : `${a.account.hourStartUtc}:00–${a.account.hourEndUtc}:00 UTC`;
+    return {
+      id: pdaKey,
+      name: `Agente ${shortenKey(a.account.agent)}`,
+      departmentId: deptKey,
+      departmentName: deptName,
+      role: `Umbral CFO: ${toUsdc(a.account.approvalThreshold)} USDC · Horario: ${hours}`,
+      perTxLimitUsdc: toUsdc(a.account.maxPerTx),
+      dailyLimitUsdc: toUsdc(a.account.maxPerDay),
+      paused: Boolean(a.account.paused),
+      walletMock: shortenKey(a.account.agent),
+    };
+  });
+
+  const departments: DepartmentBudget[] = deptsForCompany.map((d) => {
+    const deptKey = d.publicKey.toBase58();
+    const deptAgents = agentsForCompany.filter((a) =>
+      a.account.department.equals(d.publicKey),
+    );
+    const dailySpentUsdc = deptAgents.reduce(
+      (sum, a) => sum + toUsdc(a.account.spentToday),
+      0,
+    );
+    const dailyLimitUsdc = deptAgents.reduce(
+      (sum, a) => sum + toUsdc(a.account.maxPerDay),
+      0,
+    );
+    return {
+      id: deptKey,
+      name: d.account.name,
+      spentUsdc: toUsdc(d.account.spentInPeriod),
+      limitUsdc: toUsdc(d.account.budgetPerPeriod),
+      dailySpentUsdc,
+      dailyLimitUsdc,
+      paused: Boolean(d.account.paused),
+      activeAgentsCount: deptAgents.length,
+    };
+  });
+
+  const agentByPolicyKey = new Map<string, AgentSummary>();
+  for (const ag of agents) {
+    agentByPolicyKey.set(ag.id, ag);
+  }
+
+  const payments: PaymentRecord[] = requestsForCompany
+    .slice()
+    .sort(
+      (a, b) =>
+        Number(b.account.createdAt.toString()) -
+        Number(a.account.createdAt.toString()),
+    )
+    .map((r) => {
+      const pdaKey = r.publicKey.toBase58();
+      const deptKey = r.account.department.toBase58();
+      const policyKey = r.account.agentPolicy.toBase58();
+      const agentSummary = agentByPolicyKey.get(policyKey);
+      const status = pascalEnum<PaymentStatus>(r.account.status, "PendingApproval");
+      const reason = pascalEnum<RejectReason>(r.account.reason, "None");
+      const createdAtSec = Number(r.account.createdAt.toString());
+      const createdAtIso =
+        createdAtSec > 0
+          ? new Date(createdAtSec * 1000).toISOString()
+          : new Date().toISOString();
+
+      return {
+        id: pdaKey,
+        invoiceId: invoiceHex(r.account.invoiceHash),
+        agentId: policyKey,
+        agentName: agentSummary?.name ?? `Agente ${shortenKey(r.account.agent)}`,
+        departmentId: deptKey,
+        departmentName:
+          deptNameByKey.get(deptKey) ?? shortenKey(r.account.department),
+        vendorName: `Proveedor ${shortenKey(r.account.vendor)}`,
+        vendorWalletMock: shortenKey(r.account.vendor),
+        amountUsdc: toUsdc(r.account.amount),
+        status,
+        reason: reason === "None" ? undefined : reason,
+        description: `Solicitud on-chain (${shortenKey(r.publicKey)}) hacia ${r.account.vendor.toBase58()}`,
+        createdAt: createdAtIso,
+        txSignatureMock: shortenKey(r.publicKey),
+      };
+    });
+
+  return {
+    company: companyPubkey.toBase58(),
+    approver: companyAcc.approver.toBase58(),
+    companyState: {
+      name: process.env.NEXT_PUBLIC_COMPANY_NAME ?? "Mandate Tech S.A.P.I.",
+      treasuryBalanceUsdc,
+      paused: Boolean(companyAcc.paused),
+      departments,
+      agents,
+    },
+    payments,
+  };
+}
+
+export type CfoAction = "approve" | "reject" | "pause";
+
+export interface BuildCfoTxInput {
+  action: CfoAction;
+  approver: PublicKey;
+  paymentRequest?: PublicKey;
+  target?: {
+    scope: "company" | "department" | "agent";
+    account?: PublicKey;
+  };
+  paused?: boolean;
+}
+
+/**
+ * Builds an UNSIGNED transaction (feePayer = approver) for:
+ * - approve_payment()
+ * - reject_payment()
+ * - set_paused(target, paused)
+ */
+export async function buildCfoTx(input: BuildCfoTxInput): Promise<string> {
+  const connection = getConnection();
+  const program = requireProgram(connection);
+  const accountsNs = program.account as Record<
+    string,
+    {
+      fetch: (pk: PublicKey) => Promise<unknown>;
+      all: () => Promise<RawAccount<unknown>[]>;
+    }
+  >;
+
+  let ix;
+
+  if (input.action === "approve") {
+    if (!input.paymentRequest) {
+      throw new RelayerError(400, "paymentRequest requerido para approve");
+    }
+    const reqAcc = (await accountsNs.paymentRequest.fetch(
+      input.paymentRequest,
+    )) as PaymentRequestAccount;
+    const compAcc = (await accountsNs.company.fetch(
+      reqAcc.company,
+    )) as CompanyAccount;
+    const mint = compAcc.usdcMint ?? new PublicKey(process.env.USDC_MINT ?? DEFAULT_USDC_MINT);
+    const vendorToken = getAssociatedTokenAddressSync(mint, reqAcc.vendor, true);
+
+    ix = await program.methods
+      .approvePayment()
+      .accountsPartial({
+        approver: input.approver,
+        company: reqAcc.company,
+        department: reqAcc.department,
+        agentPolicy: reqAcc.agentPolicy,
+        paymentRequest: input.paymentRequest,
+        vendor: reqAcc.vendor,
+        vault: compAcc.vault,
+        vendorToken,
+        tokenProgram: TOKEN_PROGRAM_ID,
+      } as never)
+      .instruction();
+  } else if (input.action === "reject") {
+    if (!input.paymentRequest) {
+      throw new RelayerError(400, "paymentRequest requerido para reject");
+    }
+    const reqAcc = (await accountsNs.paymentRequest.fetch(
+      input.paymentRequest,
+    )) as PaymentRequestAccount;
+
+    ix = await program.methods
+      .rejectPayment()
+      .accountsPartial({
+        approver: input.approver,
+        company: reqAcc.company,
+        paymentRequest: input.paymentRequest,
+      } as never)
+      .instruction();
+  } else if (input.action === "pause") {
+    if (typeof input.paused !== "boolean") {
+      throw new RelayerError(400, "paused (boolean) requerido para pause");
+    }
+    if (!input.target) {
+      throw new RelayerError(400, "target requerido para pause");
+    }
+
+    let companyKey: PublicKey;
+    let departmentKey: PublicKey | null = null;
+    let agentPolicyKey: PublicKey | null = null;
+    let targetEnum: Record<string, Record<string, never>>;
+
+    if (input.target.scope === "company") {
+      if (input.target.account) {
+        companyKey = input.target.account;
+      } else {
+        const rawCompanies = (await accountsNs.company.all()) as RawAccount<CompanyAccount>[];
+        companyKey = resolveCompanyPda(rawCompanies, program.programId).publicKey;
+      }
+      targetEnum = { company: {} };
+    } else if (input.target.scope === "department") {
+      if (!input.target.account) {
+        throw new RelayerError(400, "target.account requerido para department");
+      }
+      departmentKey = input.target.account;
+      const deptAcc = (await accountsNs.department.fetch(
+        departmentKey,
+      )) as DepartmentAccount;
+      companyKey = deptAcc.company;
+      targetEnum = { department: {} };
+    } else if (input.target.scope === "agent") {
+      if (!input.target.account) {
+        throw new RelayerError(400, "target.account requerido para agent");
+      }
+      agentPolicyKey = input.target.account;
+      const policyAcc = (await accountsNs.agentPolicy.fetch(
+        agentPolicyKey,
+      )) as AgentPolicyAccount;
+      companyKey = policyAcc.company;
+      targetEnum = { agent: {} };
+    } else {
+      throw new RelayerError(400, "target.scope inválido");
+    }
+
+    ix = await program.methods
+      .setPaused(targetEnum, input.paused)
+      .accountsPartial({
+        authority: input.approver,
+        company: companyKey,
+        department: departmentKey,
+        agentPolicy: agentPolicyKey,
+      } as never)
+      .instruction();
+  } else {
+    throw new RelayerError(400, "action inválida");
+  }
+
+  const { blockhash } = await connection.getLatestBlockhash("confirmed");
+  const tx = new Transaction({
+    feePayer: input.approver,
+    recentBlockhash: blockhash,
+  });
+  tx.add(ix);
+
+  return tx
+    .serialize({ requireAllSignatures: false, verifySignatures: false })
+    .toString("base64");
+}

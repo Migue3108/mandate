@@ -18,15 +18,23 @@ const REJECT_REASON_OPTIONS = Object.entries(REJECT_REASON_LABELS) as [
 ][];
 
 export function ApprovalQueue() {
-  const { payments, approvePayment, rejectPayment, resetMockData } =
-    useTreasury();
+  const {
+    payments,
+    isOnchain,
+    canSignOnchain,
+    isSubmittingTx,
+    approvePayment,
+    rejectPayment,
+    resetMockData,
+  } = useTreasury();
   const [selectedReasons, setSelectedReasons] = useState<
     Record<string, RejectReason>
   >({});
   const [feedback, setFeedback] = useState<{
-    type: "approved" | "rejected";
+    type: "approved" | "rejected" | "error";
     invoiceId: string;
     amountUsdc: number;
+    message?: string;
   } | null>(null);
 
   const pendingPayments = payments.filter(
@@ -36,24 +44,71 @@ export function ApprovalQueue() {
     .filter((item) => item.status !== "PendingApproval")
     .slice(0, 4);
 
-  function handleApprove(id: string, invoiceId: string, amountUsdc: number) {
-    approvePayment(id);
-    setFeedback({ type: "approved", invoiceId, amountUsdc });
+  async function handleApprove(
+    id: string,
+    invoiceId: string,
+    amountUsdc: number,
+  ) {
+    const res = await approvePayment(id);
+    if (!res.ok) {
+      setFeedback({
+        type: "error",
+        invoiceId,
+        amountUsdc,
+        message: res.error,
+      });
+      return;
+    }
+    setFeedback({
+      type: "approved",
+      invoiceId,
+      amountUsdc,
+      message: res.signature
+        ? `Transacción confirmada en Solana (${res.signature.slice(0, 8)}…).`
+        : undefined,
+    });
   }
 
-  function handleReject(
+  async function handleReject(
     id: string,
     invoiceId: string,
     amountUsdc: number,
     fallbackReason?: RejectReason,
   ) {
-    const chosenReason = selectedReasons[id] ?? fallbackReason ?? "OverPerTxLimit";
-    rejectPayment(id, chosenReason);
-    setFeedback({ type: "rejected", invoiceId, amountUsdc });
+    const chosenReason =
+      selectedReasons[id] ?? fallbackReason ?? "RejectedByApprover";
+    const res = await rejectPayment(id, chosenReason);
+    if (!res.ok) {
+      setFeedback({
+        type: "error",
+        invoiceId,
+        amountUsdc,
+        message: res.error,
+      });
+      return;
+    }
+    setFeedback({
+      type: "rejected",
+      invoiceId,
+      amountUsdc,
+      message: res.signature
+        ? `Rechazo confirmado en Solana (${res.signature.slice(0, 8)}…).`
+        : undefined,
+    });
   }
 
   return (
     <div className="space-y-6">
+      {!canSignOnchain ? (
+        <div
+          role="alert"
+          className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-900"
+        >
+          Conecta tu wallet Phantom vía Pollar para aprobar o rechazar pagos
+          como CFO.
+        </div>
+      ) : null}
+
       {feedback ? (
         <div
           role="status"
@@ -63,9 +118,12 @@ export function ApprovalQueue() {
               : "border-red-200 bg-red-50 text-red-900"
           }`}
         >
-          {feedback.type === "approved"
-            ? `Factura ${feedback.invoiceId} (${formatUsdc(feedback.amountUsdc)}) aprobada y marcada como Ejecutada.`
-            : `Factura ${feedback.invoiceId} (${formatUsdc(feedback.amountUsdc)}) rechazada en simulación.`}
+          {feedback.type === "error"
+            ? (feedback.message ??
+              `Error al procesar la factura ${feedback.invoiceId}.`)
+            : feedback.type === "approved"
+              ? `Factura ${feedback.invoiceId} (${formatUsdc(feedback.amountUsdc)}) aprobada y marcada como Ejecutada. ${feedback.message ?? ""}`
+              : `Factura ${feedback.invoiceId} (${formatUsdc(feedback.amountUsdc)}) rechazada por el CFO. ${feedback.message ?? ""}`}
         </div>
       ) : null}
 
@@ -102,7 +160,9 @@ export function ApprovalQueue() {
               }}
               className="min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
-              Restaurar facturas de prueba
+              {isOnchain
+                ? "Refrescar datos on-chain"
+                : "Restaurar facturas de prueba"}
             </button>
             <Link
               href="/"
@@ -113,10 +173,15 @@ export function ApprovalQueue() {
           </div>
         </section>
       ) : (
-        <section aria-label="Solicitudes pendientes de aprobación" className="space-y-4">
+        <section
+          aria-label="Solicitudes pendientes de aprobación"
+          className="space-y-4"
+        >
           {pendingPayments.map((payment) => {
             const activeReason =
-              selectedReasons[payment.id] ?? payment.reason ?? "OverPerTxLimit";
+              selectedReasons[payment.id] ??
+              payment.reason ??
+              "RejectedByApprover";
 
             return (
               <article
@@ -199,30 +264,42 @@ export function ApprovalQueue() {
                 <div className="mt-4 grid grid-cols-2 gap-3">
                   <button
                     type="button"
+                    disabled={!canSignOnchain || isSubmittingTx}
+                    title={
+                      !canSignOnchain
+                        ? "Conecta Phantom vía Pollar para rechazar este pago"
+                        : undefined
+                    }
                     onClick={() =>
-                      handleReject(
+                      void handleReject(
                         payment.id,
                         payment.invoiceId,
                         payment.amountUsdc,
                         payment.reason,
                       )
                     }
-                    className="min-h-12 rounded-xl border border-red-200 bg-red-600 px-4 py-3 text-sm font-bold text-white shadow-xs transition-colors hover:bg-red-700 active:scale-[0.99]"
+                    className="min-h-12 rounded-xl border border-red-200 bg-red-600 px-4 py-3 text-sm font-bold text-white shadow-xs transition-colors hover:bg-red-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    Rechazar
+                    {isSubmittingTx ? "Firmando…" : "Rechazar"}
                   </button>
                   <button
                     type="button"
+                    disabled={!canSignOnchain || isSubmittingTx}
+                    title={
+                      !canSignOnchain
+                        ? "Conecta Phantom vía Pollar para aprobar este pago"
+                        : undefined
+                    }
                     onClick={() =>
-                      handleApprove(
+                      void handleApprove(
                         payment.id,
                         payment.invoiceId,
                         payment.amountUsdc,
                       )
                     }
-                    className="min-h-12 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-xs transition-colors hover:bg-emerald-700 active:scale-[0.99]"
+                    className="min-h-12 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-xs transition-colors hover:bg-emerald-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    Aprobar
+                    {isSubmittingTx ? "Firmando…" : "Aprobar"}
                   </button>
                 </div>
               </article>
