@@ -75,17 +75,27 @@ function DevnetRampNotice() {
   return (
     <div
       role="status"
-      className="rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-sm text-amber-950"
+      className="rounded-2xl border border-[#FFB547]/40 bg-[#FFB547]/10 p-4 text-sm text-[#FFD085]"
     >
-      <p className="font-semibold text-amber-950">
-        Aviso de red: rampa SPEI/MXN en Solana solo disponible en Mainnet
-      </p>
-      <p className="mt-1 text-xs leading-relaxed text-amber-900/90">
-        Actualmente operas en <strong>devnet / Test mode</strong>. El retiro a
-        banco en MXN por SPEI desde USDC en Solana requiere el puente Circle
-        CCTP, que únicamente opera en <strong>mainnet</strong>. Puedes abrir el
-        widget de Pollar para inspeccionar el flujo sin afectar tu sesión.
-      </p>
+      <div className="flex items-start gap-3">
+        <span
+          className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#FFB547]/20 text-xs font-bold text-[#FFB547]"
+          aria-hidden="true"
+        >
+          !
+        </span>
+        <div>
+          <p className="font-medium text-white">
+            Aviso de red: rampa SPEI/MXN en Solana disponible en Mainnet
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-white/75">
+            Actualmente operas en <strong>devnet / Test mode</strong>. El retiro
+            a cuenta bancaria en MXN vía SPEI desde USDC en Solana utiliza el
+            puente Circle CCTP en <strong>mainnet</strong>. En devnet puedes
+            abrir el widget de Pollar para consultar la cotización informativa.
+          </p>
+        </div>
+      </div>
     </div>
   );
 }
@@ -100,7 +110,7 @@ function VendorPortalActive() {
     openLoginModal,
     logout,
   } = usePollar();
-  const { solanaNetwork } = useTreasury();
+  const { solanaNetwork, payments: mockAndTreasuryPayments } = useTreasury();
 
   const [rampOpen, setRampOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -278,36 +288,94 @@ function VendorPortalActive() {
     [paymentsState.payments],
   );
 
+  const recentExecutedPreview = useMemo(
+    () =>
+      mockAndTreasuryPayments
+        .filter((p) => p.status === "Executed")
+        .slice(0, 3),
+    [mockAndTreasuryPayments],
+  );
+
   if (!isAuthenticated) {
     return (
-      <div className="space-y-4">
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
-          <div className="max-w-lg space-y-3">
-            <span className="inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
-              Wallet Solana gestionada por Pollar
+      <div className="space-y-6">
+        <section className="surface-card relative overflow-hidden p-6 sm:p-8">
+          <div
+            className="pointer-events-none absolute -top-20 -right-20 h-64 w-64 rounded-full bg-[#55E9AB]/15 blur-3xl"
+            aria-hidden="true"
+          />
+          <div className="relative z-10 max-w-xl space-y-4">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 font-mono text-xs text-white/85">
+              Wallet Solana embebida · @pollar/react
             </span>
-            <h2 className="text-xl font-bold tracking-tight text-slate-950">
-              Inicia sesión con tu correo para cobrar facturas de Mandate
+            <h2 className="heading-h3 text-white">
+              Inicia sesión con tu correo para cobrar facturas en USDC
             </h2>
-            <p className="text-sm leading-relaxed text-slate-600">
-              Al entrar con tu correo electrónico, Pollar te asigna una dirección
-              Solana sin necesidad de instalar extensiones ni respaldar frases
-              semilla. Compártela con el CFO de tu cliente para recibir pagos en
-              USDC al instante.
+            <p className="text-sm leading-relaxed text-white/75">
+              Al autenticarte con tu correo electrónico, Pollar te asigna una
+              dirección Solana sin instalar extensiones ni custodiar frases
+              semilla. Compártela con tu cliente para recibir liquidaciones
+              instantáneas desde el vault de Mandate.
             </p>
             <div className="pt-2">
               <button
                 type="button"
                 onClick={openLoginModal}
-                className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-950 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 sm:w-auto"
+                className="btn-pill-white inline-flex min-h-[44px] w-full items-center justify-center gap-3 py-2.5 pr-2.5 pl-5 text-sm font-semibold sm:w-auto"
               >
-                Iniciar sesión con correo (Pollar)
+                <span>Iniciar sesión con correo (Pollar)</span>
+                <span
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0B0A10] text-white"
+                  aria-hidden="true"
+                >
+                  →
+                </span>
               </button>
             </div>
           </div>
         </section>
 
         <DevnetRampNotice />
+
+        {/* Preview of Executed Settlements in Mandate */}
+        <section className="surface-card p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-medium text-white">
+                Liquidaciones recientes en el protocolo Mandate
+              </h3>
+              <p className="text-xs text-white/70">
+                Ejemplo de pagos liquidados automáticamente desde el vault USDC hacia proveedores autorizados.
+              </p>
+            </div>
+            <span className="rounded-full border border-[#55E9AB]/35 bg-[#55E9AB]/12 px-2.5 py-0.5 font-mono text-[11px] text-[#55E9AB]">
+              Liquidación SPL instantánea
+            </span>
+          </div>
+          <div className="mt-4 space-y-2.5">
+            {recentExecutedPreview.map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-col justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-3.5 sm:flex-row sm:items-center"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-semibold text-white">
+                      {item.invoiceId}
+                    </span>
+                    <StatusBadge status={item.status} size="sm" />
+                  </div>
+                  <p className="mt-1 text-xs text-white/70">
+                    {item.vendorName} · {item.departmentName}
+                  </p>
+                </div>
+                <p className="font-mono text-sm font-semibold text-[#55E9AB]">
+                  {formatUsdc(item.amountUsdc)}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
     );
   }
@@ -318,16 +386,16 @@ function VendorPortalActive() {
     : null;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <section className="grid gap-4 md:grid-cols-2">
-        {/* Tarjeta de Wallet del Proveedor */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        {/* Vendor Wallet Card */}
+        <div className="surface-card p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+              <p className="font-mono text-xs tracking-wider text-white/70 uppercase">
                 Tu wallet Solana
               </p>
-              <p className="mt-1 text-xs font-medium text-emerald-700">
+              <p className="mt-1 text-xs font-medium text-[#55E9AB]">
                 {isManagedByPollar
                   ? "Gestionada por Pollar (login por correo)"
                   : "Conectada vía Pollar"}
@@ -336,7 +404,7 @@ function VendorPortalActive() {
             <button
               type="button"
               onClick={logout}
-              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+              className="btn-glass min-h-8 px-3 py-1 text-xs font-medium"
             >
               Cerrar sesión
             </button>
@@ -344,8 +412,8 @@ function VendorPortalActive() {
 
           {vendorAddress ? (
             <div className="mt-4 space-y-3">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <p className="font-mono text-xs break-all text-slate-800">
+              <div className="rounded-xl border border-white/15 bg-[#0B0A10] p-3.5">
+                <p className="font-mono text-xs break-all text-white">
                   {vendorAddress}
                 </p>
               </div>
@@ -353,16 +421,16 @@ function VendorPortalActive() {
                 <button
                   type="button"
                   onClick={() => void handleCopyAddress()}
-                  className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                  className="btn-glass inline-flex min-h-10 items-center justify-center px-3.5 py-2 text-xs font-medium"
                 >
-                  {copied ? "Dirección copiada" : "Copiar dirección"}
+                  {copied ? "✓ Dirección copiada" : "Copiar dirección"}
                 </button>
                 {addressExplorerUrl ? (
                   <a
                     href={addressExplorerUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    className="btn-glass inline-flex min-h-10 items-center justify-center px-3.5 py-2 text-xs font-medium"
                   >
                     Ver en Solana Explorer ↗
                   </a>
@@ -370,25 +438,25 @@ function VendorPortalActive() {
               </div>
             </div>
           ) : (
-            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            <div className="mt-4 rounded-xl border border-[#FFB547]/40 bg-[#FFB547]/10 p-3 text-xs text-[#FFD085]">
               Tu sesión está activa, pero aún no se ha provisionado una wallet
               en Solana para esta cuenta.
             </div>
           )}
         </div>
 
-        {/* Tarjeta de Saldo USDC y Retiro SPEI */}
-        <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        {/* USDC Balance & SPEI Off-Ramp Card */}
+        <div className="surface-card flex flex-col justify-between p-5 sm:p-6">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+              <p className="font-mono text-xs tracking-wider text-white/70 uppercase">
                 Saldo disponible (USDC)
               </p>
               <button
                 type="button"
                 onClick={() => void handleRefreshAll()}
                 disabled={balanceState.status === "loading"}
-                className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+                className="btn-glass min-h-8 px-3 py-1 text-xs font-medium disabled:opacity-50"
               >
                 {balanceState.status === "loading" ? "Actualizando…" : "Actualizar"}
               </button>
@@ -397,23 +465,23 @@ function VendorPortalActive() {
             <div className="mt-3">
               {balanceState.status === "loading" && !balanceState.formatted ? (
                 <div
-                  className="h-9 w-40 animate-pulse rounded-lg bg-slate-200"
+                  className="h-9 w-40 animate-pulse rounded-lg bg-white/10"
                   aria-label="Cargando saldo USDC"
                 />
               ) : balanceState.status === "error" ? (
-                <p className="text-sm font-medium text-red-700" role="alert">
+                <p className="text-sm font-medium text-[#FF8A95]" role="alert">
                   {balanceState.error}
                 </p>
               ) : (
-                <p className="text-3xl font-bold tracking-tight text-slate-950">
+                <p className="font-mono text-3xl font-medium tracking-tight text-white">
                   {balanceState.formatted ?? "0.00"}{" "}
-                  <span className="text-base font-semibold text-slate-500">
+                  <span className="text-base font-normal text-[#55E9AB]">
                     USDC
                   </span>
                 </p>
               )}
               {balanceState.source ? (
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-white/70">
                   Fuente:{" "}
                   {balanceState.source === "pollar"
                     ? "Pollar SDK"
@@ -427,9 +495,10 @@ function VendorPortalActive() {
             <button
               type="button"
               onClick={() => setRampOpen(true)}
-              className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-800"
+              className="btn-pill-white inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold"
             >
-              Retirar a mi banco (SPEI · MXN)
+              <span>Retirar a mi banco (SPEI · MXN)</span>
+              <span aria-hidden="true">↗</span>
             </button>
           </div>
         </div>
@@ -437,57 +506,59 @@ function VendorPortalActive() {
 
       <DevnetRampNotice />
 
-      {/* Historial de pagos recibidos desde Mandate */}
-      <section className="rounded-2xl border border-slate-200 bg-white shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+      {/* Received Payments History */}
+      <section className="surface-card overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4 sm:px-6">
           <div>
-            <h2 className="text-base font-bold text-slate-950">
+            <h2 className="heading-h3 text-white">
               Pagos recibidos desde Mandate
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-white/70">
               Solicitudes on-chain ejecutadas hacia{" "}
-              <span className="font-mono">
+              <span className="font-mono text-white">
                 {vendorAddress ? shortenAddress(vendorAddress) : "tu wallet"}
               </span>
             </p>
           </div>
           {paymentsState.status === "ready" && paymentsState.payments.length > 0 ? (
-            <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/20">
+            <span className="rounded-full border border-[#55E9AB]/35 bg-[#55E9AB]/12 px-3 py-1 font-mono text-xs font-medium text-[#55E9AB]">
               Total recibido: {formatUsdc(totalReceivedUsdc)}
             </span>
           ) : null}
         </div>
 
-        <div className="p-5">
+        <div className="p-5 sm:p-6">
           {paymentsState.status === "loading" &&
           paymentsState.payments.length === 0 ? (
             <div className="space-y-3" aria-label="Cargando pagos recibidos">
-              <div className="h-14 animate-pulse rounded-xl bg-slate-100" />
-              <div className="h-14 animate-pulse rounded-xl bg-slate-100" />
+              <div className="h-16 animate-pulse rounded-xl bg-white/[0.05]" />
+              <div className="h-16 animate-pulse rounded-xl bg-white/[0.05]" />
             </div>
           ) : paymentsState.status === "error" ? (
             <div
               role="alert"
-              className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"
+              className="rounded-xl border border-[#FF5C6C]/40 bg-[#FF5C6C]/12 p-4 text-sm text-[#FF8A95]"
             >
-              <p className="font-semibold">No se pudieron cargar los pagos</p>
-              <p className="mt-1 text-xs text-red-800">{paymentsState.error}</p>
+              <p className="font-semibold text-white">
+                No se pudieron cargar los pagos
+              </p>
+              <p className="mt-1 text-xs">{paymentsState.error}</p>
               <button
                 type="button"
                 onClick={() => void loadVendorPayments()}
-                className="mt-3 rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800"
+                className="btn-glass mt-3 min-h-9 px-3.5 py-1.5 text-xs font-medium"
               >
-                Reintentar
+                Reintentar consulta
               </button>
             </div>
           ) : paymentsState.payments.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-6 text-center">
-              <p className="text-sm font-semibold text-slate-800">
-                Aún no tienes pagos ejecutados en Mandate
+            <div className="rounded-xl border border-dashed border-white/15 bg-white/[0.02] p-8 text-center">
+              <p className="text-sm font-medium text-white">
+                Aún no tienes pagos ejecutados hacia esta dirección
               </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Cuando un agente de IA o el CFO ejecute un pago en USDC hacia tu
-                dirección Solana, aparecerá aquí automáticamente.
+              <p className="mt-1 text-xs text-white/70">
+                Cuando un agente de IA o el CFO liquide una factura en USDC hacia
+                tu dirección Solana, aparecerá aquí con su firma on-chain.
               </p>
             </div>
           ) : (
@@ -500,30 +571,33 @@ function VendorPortalActive() {
                 return (
                   <article
                     key={payment.id}
-                    className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center"
+                    className="flex flex-col justify-between gap-3 rounded-xl border border-white/12 bg-white/[0.03] p-4 sm:flex-row sm:items-center"
                   >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-slate-900">
+                        <span className="font-mono text-xs font-bold text-white">
                           {payment.invoiceId}
                         </span>
                         <StatusBadge status={payment.status} />
                       </div>
-                      <p className="text-xs text-slate-600">
-                        Departamento: <strong>{payment.departmentName}</strong> ·{" "}
-                        {formatTimestamp(payment.createdAt)}
+                      <p className="text-xs text-white/70">
+                        Departamento:{" "}
+                        <strong className="text-white">
+                          {payment.departmentName}
+                        </strong>{" "}
+                        · {formatTimestamp(payment.createdAt)}
                       </p>
                     </div>
 
                     <div className="flex items-center justify-between gap-4 sm:justify-end">
-                      <p className="text-base font-bold text-slate-950">
+                      <p className="font-mono text-base font-semibold text-[#55E9AB]">
                         {formatUsdc(payment.amountUsdc)}
                       </p>
                       <a
                         href={explorer.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                        className="btn-glass min-h-8 px-3 py-1.5 text-xs font-medium"
                       >
                         Explorer ↗
                       </a>
@@ -536,39 +610,104 @@ function VendorPortalActive() {
         </div>
       </section>
 
-      {/* 
-        Nota de compatibilidad (@pollar/react v0.12.0 instalada):
-        En npm la versión estable es 0.12.0 y su d.ts define exclusivamente:
-          interface RampWidgetProps { onClose: () => void; }
-        Las props initial y language fueron introducidas en la fuente local v0.12.1 (pollar/),
-        la cual no ha sido publicada como versión estable final en npm (solo release candidates).
-        Siguiendo 01-calidad.md (tipos estrictos, cero evasión con casts), se utiliza la firma
-        tipada válida de v0.12.0 sin cast.
-      */}
       {rampOpen ? <RampWidget onClose={() => setRampOpen(false)} /> : null}
     </div>
   );
 }
 
 export function VendorPortal() {
+  const { payments, solanaNetwork } = useTreasury();
+  const executedPreview = payments.filter((p) => p.status === "Executed");
+
   if (!POLLAR_ENABLED) {
     return (
-      <div className="space-y-4">
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-          <h2 className="text-lg font-bold text-slate-950">
-            Pollar no configurado en este entorno
+      <div className="space-y-6">
+        <section className="surface-card relative overflow-hidden p-6 sm:p-8">
+          <div
+            className="pointer-events-none absolute -top-16 -right-16 h-56 w-56 rounded-full bg-[#9945FF]/15 blur-3xl"
+            aria-hidden="true"
+          />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 font-mono text-xs text-white/80">
+            Entorno de demostración · Pollar SDK
+          </span>
+          <h2 className="heading-h3 mt-3 text-white">
+            Wallet embebida por correo y rampa SPEI/MXN
           </h2>
-          <p className="mt-1.5 text-sm text-slate-600">
-            Configura{" "}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/75">
+            Con{" "}
+            <code className="rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-xs text-[#55E9AB]">
               NEXT_PUBLIC_POLLAR_API_KEY
             </code>{" "}
-            en <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">apps/web/.env.local</code>{" "}
-            para habilitar el inicio de sesión por correo del proveedor, la
-            wallet Solana gestionada por Pollar y el widget de retiro SPEI/MXN.
+            activa, el proveedor inicia sesión con su correo, recibe una wallet
+            Solana sin frases semilla y retira sus USDC a pesos mexicanos vía
+            SPEI con <code className="font-mono text-xs">RampWidget</code>.
           </p>
         </section>
+
         <DevnetRampNotice />
+
+        <section className="surface-card p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-4">
+            <div>
+              <h3 className="heading-h3 text-white">
+                Pagos liquidados a proveedores ({solanaNetwork.label})
+              </h3>
+              <p className="mt-0.5 text-xs text-white/70">
+                Facturas aprobadas y transferidas desde el vault USDC hacia proveedores autorizados.
+              </p>
+            </div>
+            <span className="rounded-full border border-[#55E9AB]/35 bg-[#55E9AB]/12 px-3 py-1 font-mono text-xs text-[#55E9AB]">
+              {executedPreview.length} liquidados
+            </span>
+          </div>
+
+          <div className="mt-4 space-y-3">
+            {executedPreview.map((payment) => {
+              const explorer = getPaymentExplorerUrl(
+                payment,
+                solanaNetwork.rpcUrl,
+              );
+              return (
+                <article
+                  key={payment.id}
+                  className="flex flex-col justify-between gap-3 rounded-xl border border-white/12 bg-white/[0.03] p-4 sm:flex-row sm:items-center"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-semibold text-white">
+                        {payment.invoiceId}
+                      </span>
+                      <StatusBadge status={payment.status} size="sm" />
+                    </div>
+                    <p className="mt-1 text-sm font-medium text-white">
+                      {payment.vendorName}{" "}
+                      <span className="font-mono text-xs text-white/65">
+                        ({payment.vendorWalletMock})
+                      </span>
+                    </p>
+                    <p className="mt-0.5 text-xs text-white/70">
+                      {payment.description}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 sm:justify-end">
+                    <span className="font-mono text-base font-semibold text-[#55E9AB]">
+                      {formatUsdc(payment.amountUsdc)}
+                    </span>
+                    <a
+                      href={explorer.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-glass min-h-9 px-3 py-1.5 text-xs font-medium"
+                    >
+                      Explorer ↗
+                    </a>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
       </div>
     );
   }

@@ -3,26 +3,26 @@ import { ApprovalQueue } from "@/components/ApprovalQueue";
 
 export default function ApprovePage() {
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
-      <div className="flex items-start justify-between gap-3">
+    <div className="mx-auto max-w-2xl space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-semibold tracking-wider text-amber-700 uppercase">
-            Autorización rápida CFO
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
-            Aprobar pagos
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FFB547]/40 bg-[#FFB547]/12 px-3 py-1 font-mono text-xs font-medium text-[#FFD085]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#FFB547]" aria-hidden="true" />
+            Autorización Móvil CFO · Phantom SIWS
+          </span>
+          <h1 className="heading-h2 mt-2 text-white">
+            Aprobar pagos retenidos
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Revisa las facturas retenidas por política y decide en segundos
-            desde tu teléfono.
+          <p className="mt-1 text-sm text-white/70">
+            Revisa desde tu celular las facturas que superan el umbral automático y firma en un toque con Phantom.
           </p>
         </div>
 
         <Link
           href="/"
-          className="hidden shrink-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:inline-flex"
+          className="btn-glass hidden min-h-[44px] shrink-0 items-center justify-center px-4 py-2 text-xs font-medium sm:inline-flex"
         >
-          Volver al panel
+          ← Volver al panel
         </Link>
       </div>
 
