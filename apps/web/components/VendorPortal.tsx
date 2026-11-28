@@ -536,20 +536,16 @@ function VendorPortalActive() {
         </div>
       </section>
 
-      {rampOpen ? (
-        <RampWidget
-          onClose={() => setRampOpen(false)}
-          {...({
-            initial: {
-              direction: "sell",
-              country: "MX",
-              fiat: "MXN",
-              asset: "USDC",
-            },
-            language: "es",
-          } as Record<string, unknown>)}
-        />
-      ) : null}
+      {/* 
+        Nota de compatibilidad (@pollar/react v0.12.0 instalada):
+        En npm la versión estable es 0.12.0 y su d.ts define exclusivamente:
+          interface RampWidgetProps { onClose: () => void; }
+        Las props initial y language fueron introducidas en la fuente local v0.12.1 (pollar/),
+        la cual no ha sido publicada como versión estable final en npm (solo release candidates).
+        Siguiendo 01-calidad.md (tipos estrictos, cero evasión con casts), se utiliza la firma
+        tipada válida de v0.12.0 sin cast.
+      */}
+      {rampOpen ? <RampWidget onClose={() => setRampOpen(false)} /> : null}
     </div>
   );
 }
