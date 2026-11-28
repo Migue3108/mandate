@@ -8,10 +8,12 @@ import { useTreasury } from "@/components/TreasuryProvider";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { pendingCount, isOnchain, resetMockData } = useTreasury();
+  const { pendingCount, isOnchain, solanaNetwork, resetMockData } =
+    useTreasury();
 
   const isDashboard = pathname === "/";
   const isApprove = pathname === "/aprobar";
+  const isHowItWorks = pathname === "/como-funciona";
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -19,11 +21,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
             <Link href="/" className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-950 text-sm font-bold text-white">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-950 text-sm font-bold text-white shadow-xs">
                 M
               </span>
               <div>
-                <p className="text-sm font-bold leading-none text-slate-900">
+                <p className="text-sm font-bold leading-none tracking-tight text-slate-950">
                   Mandate
                 </p>
                 <p className="mt-0.5 text-[11px] font-medium text-slate-500">
@@ -31,10 +33,26 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </p>
               </div>
             </Link>
-            <span className="hidden rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 sm:inline-flex">
-              {isOnchain
-                ? "Conectado a Solana Devnet"
-                : "Datos mock · Sin conexión on-chain"}
+            <span
+              title={`RPC: ${solanaNetwork.rpcUrl}`}
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${
+                solanaNetwork.isLocalnet
+                  ? "bg-indigo-50 text-indigo-800 ring-indigo-600/20"
+                  : "bg-emerald-50 text-emerald-800 ring-emerald-600/20"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  isOnchain
+                    ? "animate-pulse bg-emerald-500"
+                    : "bg-amber-500"
+                }`}
+                aria-hidden="true"
+              />
+              <span>{solanaNetwork.label}</span>
+              <span className="hidden text-[10px] font-medium opacity-75 sm:inline">
+                · {isOnchain ? "En vivo" : "Demo"}
+              </span>
             </span>
           </div>
 
@@ -68,6 +86,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </span>
                 ) : null}
               </Link>
+              <Link
+                href="/como-funciona"
+                className={`rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${
+                  isHowItWorks
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                Cómo funciona
+              </Link>
             </nav>
 
             <button
@@ -89,12 +117,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Navegación móvil fija inferior */}
       <nav
         aria-label="Navegación móvil"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 py-2 backdrop-blur-sm md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-3 py-2 backdrop-blur-sm md:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-2 gap-2">
+        <div className="mx-auto grid max-w-md grid-cols-3 gap-2">
           <Link
             href="/"
-            className={`flex min-h-11 items-center justify-center rounded-xl text-sm font-semibold transition-colors ${
+            className={`flex min-h-11 items-center justify-center rounded-xl text-xs font-semibold transition-colors sm:text-sm ${
               isDashboard
                 ? "bg-slate-900 text-white"
                 : "bg-slate-100 text-slate-700"
@@ -104,7 +132,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
           <Link
             href="/aprobar"
-            className={`flex min-h-11 items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-colors ${
+            className={`flex min-h-11 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-colors sm:text-sm ${
               isApprove
                 ? "bg-slate-900 text-white"
                 : "bg-slate-100 text-slate-700"
@@ -112,10 +140,20 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <span>Aprobar</span>
             {pendingCount > 0 ? (
-              <span className="rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-950">
+              <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[11px] font-bold text-slate-950">
                 {pendingCount}
               </span>
             ) : null}
+          </Link>
+          <Link
+            href="/como-funciona"
+            className={`flex min-h-11 items-center justify-center rounded-xl text-xs font-semibold transition-colors sm:text-sm ${
+              isHowItWorks
+                ? "bg-slate-900 text-white"
+                : "bg-slate-100 text-slate-700"
+            }`}
+          >
+            Cómo funciona
           </Link>
         </div>
       </nav>
