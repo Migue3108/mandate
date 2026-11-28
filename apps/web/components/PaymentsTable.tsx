@@ -103,7 +103,7 @@ export function PaymentsTable() {
   return (
     <section
       aria-labelledby="payments-table-heading"
-      className="surface-card p-4 sm:p-6"
+      className="surface-card overflow-hidden p-4 sm:p-6"
     >
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
@@ -125,7 +125,7 @@ export function PaymentsTable() {
         </div>
 
         <div
-          className="flex flex-wrap gap-1.5"
+          className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap"
           role="group"
           aria-label="Filtrar pagos por estado"
         >
@@ -137,7 +137,7 @@ export function PaymentsTable() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setFilter(option.value)}
-                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border px-3 py-2 text-xs font-medium transition-all sm:min-h-9 sm:py-1.5 ${
+                className={`inline-flex min-h-[44px] items-center justify-between gap-1.5 rounded-[8px] border px-3 py-2 text-xs font-medium transition-all sm:min-h-9 sm:justify-center sm:py-1.5 ${
                   active
                     ? "border-[#55E9AB]/50 bg-white/[0.12] text-white shadow-[0_0_16px_rgba(85,233,171,0.18)]"
                     : "border-white/15 bg-white/[0.04] text-white/75 hover:border-white/25 hover:bg-white/[0.08] hover:text-white"
@@ -247,7 +247,7 @@ export function PaymentsTable() {
                     </p>
                   </div>
 
-                  <p className="mt-2.5 text-xs leading-relaxed text-white/70">
+                  <p className="mt-2.5 text-xs leading-relaxed break-words text-white/70">
                     {payment.description}
                   </p>
 

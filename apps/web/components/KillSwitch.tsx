@@ -189,7 +189,7 @@ export function KillSwitch() {
   useEffect(() => {
     if (!pendingAction) return;
     const focusTimer = window.setTimeout(() => {
-      confirmBtnRef.current?.focus();
+      cancelBtnRef.current?.focus();
     }, 10);
 
     function onKeyDown(e: KeyboardEvent) {
@@ -584,7 +584,7 @@ export function KillSwitch() {
                 <>
                   Vas a activar el Kill Switch sobre{" "}
                   <strong className="font-semibold text-white">
-                    {pendingAction.targetName}
+                    {pendingAction.targetName.replace(/\.$/, "")}
                   </strong>
                   . Cualquier solicitud de pago del agente será rechazada con motivo{" "}
                   <span className="rounded border border-[#FF5C6C]/35 bg-[#FF5C6C]/15 px-1.5 py-0.5 font-mono text-xs text-[#FF8A95]">
@@ -596,7 +596,7 @@ export function KillSwitch() {
                 <>
                   Vas a restaurar la operación de{" "}
                   <strong className="font-semibold text-white">
-                    {pendingAction.targetName}
+                    {pendingAction.targetName.replace(/\.$/, "")}
                   </strong>
                   . Los agentes volverán a procesar facturas dentro de su presupuesto y lista blanca.
                 </>
