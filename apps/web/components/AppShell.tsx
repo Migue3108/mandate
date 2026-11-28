@@ -14,6 +14,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isDashboard = pathname === "/";
   const isApprove = pathname === "/aprobar";
   const isHowItWorks = pathname === "/como-funciona";
+  const isVideoSlide = pathname?.startsWith("/video");
+
+  if (isVideoSlide) {
+    return <>{children}</>;
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
