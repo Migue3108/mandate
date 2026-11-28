@@ -8,6 +8,7 @@ import os
 import struct
 from decimal import Decimal
 from typing import Any, Callable
+from urllib.parse import urlparse
 
 import httpx
 from solders.hash import Hash
@@ -33,6 +34,18 @@ _MOCK_FEE_PAYER = Pubkey.from_bytes(b"mandate-mock-fee-payer-000000001")
 _MOCK_BUILDS_BY_MSG_SHA256: dict[str, dict[str, Any]] = {}
 
 MockResponseOverride = dict[str, Any] | Callable[[dict[str, Any], str], dict[str, Any]]
+
+
+_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def _require_secure_transport(base_url: str, shared_secret: str, mock: bool) -> None:
+    """S-02: never send x-mandate-agent-key over plaintext HTTP to a non-local host."""
+    if mock or not shared_secret:
+        return
+    parsed = urlparse(base_url)
+    if parsed.scheme != "https" and (parsed.hostname or "") not in _LOCAL_HOSTS:
+        raise ValueError("RELAYER_URL debe usar https:// (http solo permitido en localhost).")
 
 
 def new_mock_state() -> dict[str, Any]:
@@ -67,6 +80,7 @@ class RelayerClient:
             else os.getenv("RELAYER_SHARED_SECRET", "")
         ).strip()
         self.mock = mock
+        _require_secure_transport(self.base_url, self.shared_secret, mock)
         self.mock_scenario = mock_scenario or os.getenv("MANDATE_MOCK_SCENARIO") or None
         self.mock_paused = mock_paused or (os.getenv("MANDATE_MOCK_PAUSED") == "1")
         self.mock_allowlist = set(mock_allowlist) if mock_allowlist is not None else None

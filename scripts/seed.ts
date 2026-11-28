@@ -5,7 +5,7 @@ import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-
+import { redactRpcUrl } from "./lib/security";
 const DEFAULT_RPC_URL = "https://api.devnet.solana.com";
 const DEFAULT_USDC_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
 const USDC_DECIMALS = 1_000_000;
@@ -380,7 +380,7 @@ async function main(): Promise<void> {
   }[] = [];
 
   console.log(`Perfil Demo: ${profile.name}`);
-  console.log(`Cluster RPC: ${rpcUrl}`);
+  console.log(`Cluster RPC: ${redactRpcUrl(rpcUrl)}`);
   console.log(`Program ID:  ${programId.toBase58()}`);
   console.log(`Admin:       ${adminKeypair.publicKey.toBase58()}`);
   console.log(`Approver:    ${approverPubkey.toBase58()}`);
@@ -585,7 +585,7 @@ async function main(): Promise<void> {
   const output = {
     seededAt: new Date().toISOString(),
     profile: profile.name,
-    rpcUrl,
+    rpcUrl: redactRpcUrl(rpcUrl),
     programId: programId.toBase58(),
     usdcMint: usdcMint.toBase58(),
     admin: adminKeypair.publicKey.toBase58(),

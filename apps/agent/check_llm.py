@@ -40,7 +40,7 @@ try:
     flash = [n for n in names if "flash" in n][:10]
     print(f"OK auth: la key lista {len(names)} modelos. Algunos flash: {flash}")
 except Exception as exc:  # noqa: BLE001
-    sys.exit(f"FALLA auth/listado: {type(exc).__name__}: {str(exc)[:300]}")
+    sys.exit(f"FALLA auth/listado: {type(exc).__name__}: {str(exc).replace(key, '***')[:300]}")
 
 try:
     r, used_model = generate_with_fallback(
@@ -52,4 +52,4 @@ try:
     )
     print(f"OK generación con {used_model}: {(r.text or '').strip()[:50]}")
 except Exception as exc:  # noqa: BLE001
-    sys.exit(f"FALLA generación con {model} (fallback {fallback_model}): {type(exc).__name__}: {str(exc)[:300]}")
+    sys.exit(f"FALLA generación con {model} (fallback {fallback_model}): {type(exc).__name__}: {str(exc).replace(key, '***')[:300]}")
