@@ -33,39 +33,30 @@ function ReasonDetail({
   if (status === "Rejected") {
     const isPausedReason = reason === "Paused";
     return (
-      <div
-        className={`inline-flex flex-col gap-0.5 rounded-[8px] border px-2.5 py-1.5 text-xs ${
+      <span
+        className={`inline-flex rounded-[8px] border px-2.5 py-1 text-xs font-medium ${
           isPausedReason
             ? "border-[#9945FF]/40 bg-[#9945FF]/15 text-[#D8B4FE]"
             : "border-[#FF5C6C]/35 bg-[#FF5C6C]/12 text-[#FF8A95]"
         }`}
       >
-        <span className="font-medium">
-          {hasReason ? reasonLabel : "Rechazado por política on-chain"}
-        </span>
-        {hasReason ? (
-          <span className="font-mono text-[10px] opacity-85">
-            Código: {reason}
-          </span>
-        ) : null}
-      </div>
+        {hasReason ? reasonLabel : "Fuera de política"}
+      </span>
     );
   }
 
   if (status === "PendingApproval") {
     return (
-      <div className="inline-flex flex-col gap-0.5 rounded-[8px] border border-[#FFB547]/35 bg-[#FFB547]/12 px-2.5 py-1.5 text-xs text-[#FFD085]">
-        <span className="font-medium">
-          Retenido · Requiere firma CFO en Phantom
-        </span>
-      </div>
+      <span className="inline-flex rounded-[8px] border border-[#FFB547]/35 bg-[#FFB547]/12 px-2.5 py-1 text-xs font-medium text-[#FFD085]">
+        Requiere firma del CFO
+      </span>
     );
   }
 
   return (
     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#55E9AB]">
       <span className="h-1.5 w-1.5 rounded-full bg-[#55E9AB]" aria-hidden="true" />
-      <span>Dentro de política</span>
+      <span>Autorizado</span>
     </span>
   );
 }
@@ -107,20 +98,11 @@ export function PaymentsTable() {
     >
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 id="payments-table-heading" className="heading-h3 text-white">
-              Auditoría de pagos de agentes
-            </h2>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-2.5 py-0.5 font-mono text-[11px] font-medium text-white/80">
-              <span
-                className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#55E9AB]"
-                aria-hidden="true"
-              />
-              Sync 5 s
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-white/70 sm:text-sm">
-            Registro inmutable de solicitudes evaluadas por el programa Anchor: ejecutadas, bloqueadas con motivo o escaladas al CFO.
+          <h2 id="payments-table-heading" className="heading-h3 text-white">
+            Pagos
+          </h2>
+          <p className="mt-0.5 text-xs text-white/70">
+            Historial de facturas procesadas, retenidas y bloqueadas.
           </p>
         </div>
 
@@ -162,9 +144,9 @@ export function PaymentsTable() {
       {/* Skeleton loading state */}
       {isLoadingTreasury && payments.length === 0 ? (
         <div
-          className="mt-6 space-y-3"
+          className="mt-5 space-y-3"
           role="status"
-          aria-label="Cargando movimientos de tesorería"
+          aria-label="Cargando pagos"
         >
           {[1, 2, 3].map((idx) => (
             <div
@@ -175,21 +157,18 @@ export function PaymentsTable() {
         </div>
       ) : filteredPayments.length === 0 ? (
         /* Empty state */
-        <div className="mt-6 rounded-xl border border-dashed border-white/15 bg-white/[0.02] p-8 text-center">
+        <div className="mt-5 rounded-xl border border-dashed border-white/15 bg-white/[0.02] p-6 text-center">
           <p className="text-sm font-medium text-white">
-            No hay movimientos registrados para el filtro seleccionado
+            Sin pagos en este filtro
           </p>
-          <p className="mt-1 text-xs text-white/70">
-            Prueba cambiando el filtro de estado o refrescando la vista de tesorería.
-          </p>
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
+          <div className="mt-3 flex flex-wrap justify-center gap-2">
             {filter !== "All" ? (
               <button
                 type="button"
                 onClick={() => setFilter("All")}
                 className="btn-glass min-h-9 px-3.5 py-1.5 text-xs font-medium"
               >
-                Mostrar todos ({counts.All})
+                Ver todos ({counts.All})
               </button>
             ) : null}
             <button
@@ -197,14 +176,14 @@ export function PaymentsTable() {
               onClick={() => (isOnchain ? void refreshTreasury() : resetMockData())}
               className="btn-glass min-h-9 px-3.5 py-1.5 text-xs font-medium"
             >
-              {isOnchain ? "Refrescar datos" : "Restaurar demo"}
+              {isOnchain ? "Actualizar" : "Reiniciar demo"}
             </button>
           </div>
         </div>
       ) : (
         <>
           {/* Mobile & Tablet Stacked Cards (< 768px) — zero horizontal scroll */}
-          <div className="mt-5 space-y-3 md:hidden">
+          <div className="mt-4 space-y-3 md:hidden">
             {filteredPayments.map((payment) => {
               const explorer = getPaymentExplorerUrl(
                 payment,
@@ -233,13 +212,13 @@ export function PaymentsTable() {
                     <StatusBadge status={payment.status} size="sm" />
                   </div>
 
-                  <div className="mt-3 flex items-baseline justify-between gap-2">
+                  <div className="mt-2.5 flex items-baseline justify-between gap-2">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-white">
                         {payment.vendorName}
                       </p>
-                      <p className="truncate font-mono text-[11px] text-white/65">
-                        {payment.vendorWalletMock}
+                      <p className="truncate text-xs text-white/70">
+                        {payment.agentName} · {payment.departmentName}
                       </p>
                     </div>
                     <p className="shrink-0 font-mono text-base font-semibold text-white">
@@ -247,35 +226,19 @@ export function PaymentsTable() {
                     </p>
                   </div>
 
-                  <p className="mt-2.5 text-xs leading-relaxed break-words text-white/70">
-                    {payment.description}
-                  </p>
-
-                  <div className="mt-3 border-t border-white/10 pt-2.5">
+                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs">
                     <ReasonDetail
                       status={payment.status}
                       reason={payment.reason}
                     />
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs">
-                    <div className="min-w-0">
-                      <span className="font-medium text-white">
-                        {payment.agentName}
-                      </span>
-                      <span className="text-white/60">
-                        {" "}
-                        · {payment.departmentName}
-                      </span>
-                    </div>
                     <a
                       href={explorer.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-label={`Ver ${payment.invoiceId} en Solana Explorer`}
+                      aria-label={`Ver recibo de ${payment.invoiceId}`}
                       className="btn-glass inline-flex min-h-[44px] shrink-0 items-center gap-1 px-3 py-2 text-xs font-medium"
                     >
-                      <span>Explorer</span>
+                      <span>Recibo</span>
                       <span aria-hidden="true">↗</span>
                     </a>
                   </div>
@@ -285,7 +248,7 @@ export function PaymentsTable() {
           </div>
 
           {/* Desktop Table (>= 768px) */}
-          <div className="mt-5 hidden overflow-x-auto md:block">
+          <div className="mt-4 hidden overflow-x-auto md:block">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-white/12 font-mono text-[11px] font-medium tracking-wider text-white/70 uppercase">
@@ -293,7 +256,7 @@ export function PaymentsTable() {
                     Factura
                   </th>
                   <th scope="col" className="px-3 py-3">
-                    Agente / Área
+                    Área / Agente
                   </th>
                   <th scope="col" className="px-3 py-3">
                     Proveedor
@@ -305,10 +268,10 @@ export function PaymentsTable() {
                     Estado
                   </th>
                   <th scope="col" className="px-3 py-3">
-                    Evaluación On-Chain
+                    Motivo
                   </th>
                   <th scope="col" className="py-3 pl-3 text-right">
-                    Explorer
+                    Recibo
                   </th>
                 </tr>
               </thead>
@@ -329,53 +292,48 @@ export function PaymentsTable() {
                             : "hover:bg-white/[0.04]"
                       }`}
                     >
-                      <td className="py-3.5 pr-4 align-top">
+                      <td className="py-3 pr-4 align-middle">
                         <p className="font-mono text-xs font-semibold text-white">
                           {payment.invoiceId}
                         </p>
-                        <p className="mt-0.5 text-xs text-white/70">
+                        <p className="text-xs text-white/65">
                           {formatTimestamp(payment.createdAt)}
                         </p>
                       </td>
-                      <td className="px-3 py-3.5 align-top">
+                      <td className="px-3 py-3 align-middle">
                         <p className="font-medium text-white">
-                          {payment.agentName}
-                        </p>
-                        <p className="text-xs text-white/70">
                           {payment.departmentName}
                         </p>
+                        <p className="text-xs text-white/70">
+                          {payment.agentName}
+                        </p>
                       </td>
-                      <td className="px-3 py-3.5 align-top">
+                      <td className="px-3 py-3 align-middle">
                         <p className="font-medium text-white">
                           {payment.vendorName}
                         </p>
-                        <p className="font-mono text-xs text-white/65">
-                          {payment.vendorWalletMock}
-                        </p>
                       </td>
-                      <td className="px-3 py-3.5 text-right align-top font-mono font-semibold text-white whitespace-nowrap">
+                      <td className="px-3 py-3 text-right align-middle font-mono font-semibold text-white whitespace-nowrap">
                         {formatUsdc(payment.amountUsdc)}
                       </td>
-                      <td className="px-3 py-3.5 align-top">
+                      <td className="px-3 py-3 align-middle">
                         <StatusBadge status={payment.status} />
                       </td>
-                      <td className="px-3 py-3.5 align-top">
+                      <td className="px-3 py-3 align-middle">
                         <ReasonDetail
                           status={payment.status}
                           reason={payment.reason}
                         />
                       </td>
-                      <td className="py-3.5 pl-3 text-right align-top whitespace-nowrap">
+                      <td className="py-3 pl-3 text-right align-middle whitespace-nowrap">
                         <a
                           href={explorer.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          aria-label={`Abrir ${payment.invoiceId} en Solana Explorer (${solanaNetwork.label})`}
+                          aria-label={`Ver recibo de ${payment.invoiceId}`}
                           className="btn-glass inline-flex min-h-8 items-center gap-1 px-2.5 py-1 text-xs font-medium"
                         >
-                          <span>
-                            {explorer.kind === "address" ? "PDA" : "Tx"}
-                          </span>
+                          <span>Ver</span>
                           <span aria-hidden="true">↗</span>
                         </a>
                       </td>

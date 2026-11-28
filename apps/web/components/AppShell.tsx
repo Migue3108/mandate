@@ -86,7 +86,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     solanaNetwork,
     resetMockData,
   } = useTreasury();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const isDashboard = pathname === "/";
   const isApprove = pathname === "/aprobar";
@@ -97,20 +97,20 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
-        setMobileMenuOpen(false);
+        setMenuOpen(false);
       }
     }
-    if (mobileMenuOpen) {
+    if (menuOpen) {
       window.addEventListener("keydown", handleKeyDown);
     }
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [mobileMenuOpen]);
+  }, [menuOpen]);
 
   if (isVideoSlide) {
     return <>{children}</>;
   }
 
-  const navItems = [
+  const primaryNavItems = [
     {
       href: "/",
       label: "Panel CFO",
@@ -129,12 +129,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     },
     {
       href: "/proveedor",
-      label: "Proveedor",
+      label: "Cobros",
       shortLabel: "Cobros",
       icon: "vendor" as const,
       active: isVendor,
       badge: null,
     },
+  ];
+
+  const drawerNavItems = [
+    ...primaryNavItems,
     {
       href: "/como-funciona",
       label: "Cómo funciona",
@@ -167,29 +171,19 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Fixed 56px Header with glass blur */}
       <header className="fixed inset-x-0 top-0 z-40 h-14 border-b border-white/10 bg-[#0B0A10]/85 backdrop-blur-xl">
         <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-1.5 px-2.5 sm:gap-2 sm:px-6">
-          <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Link
               href="/"
-              onClick={() => setMobileMenuOpen(false)}
+              onClick={() => setMenuOpen(false)}
               className="group flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg py-1 pr-1 focus-visible:outline-2 focus-visible:outline-[#55E9AB]"
               aria-label="Mandate — Ir al Panel CFO"
             >
               <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-white/20 bg-gradient-to-br from-[#9945FF] via-[#6e35d9] to-[#55E9AB] text-sm font-bold text-[#0B0A10] shadow-[0_0_20px_rgba(153,69,255,0.4)]">
                 M
               </span>
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-medium tracking-[-0.03em] text-white">
-                    Mandate
-                  </span>
-                  <span className="hidden rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] font-medium text-white/75 xl:inline-block">
-                    Built on Solana
-                  </span>
-                </div>
-                <p className="hidden text-[11px] leading-none text-white/70 sm:block">
-                  Tesorería para Agentes IA
-                </p>
-              </div>
+              <span className="text-sm font-semibold tracking-[-0.03em] text-white">
+                Mandate
+              </span>
             </Link>
 
             <span
@@ -209,20 +203,21 @@ export function AppShell({ children }: { children: ReactNode }) {
               </span>
               <span className="hidden sm:inline">{solanaNetwork.label}</span>
               <span className="hidden text-[10px] text-white/70 md:inline">
-                · {isOnchain ? "On-chain" : "Simulado"}
+                · {isOnchain ? "En vivo" : "Demo"}
               </span>
             </span>
           </div>
 
-          {/* Desktop Navigation */}
+          {/* Desktop Navigation (3 items: Panel CFO, Aprobar pagos, Cobros) */}
           <nav
             aria-label="Navegación principal"
             className="hidden items-center gap-1 lg:flex"
           >
-            {navItems.map((item) => (
+            {primaryNavItems.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={() => setMenuOpen(false)}
                 aria-current={item.active ? "page" : undefined}
                 className={`inline-flex min-h-9 items-center gap-2 rounded-[8px] px-3.5 py-1.5 text-xs font-medium transition-all ${
                   item.active
@@ -243,7 +238,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
 
-          {/* Actions & Mobile Menu Trigger (min 44x44 on mobile) */}
+          {/* Actions & Hamburger Menu Trigger (visible on Desktop & Mobile, min 44x44) */}
           <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
@@ -251,7 +246,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               disabled={isLoadingTreasury}
               aria-label={
                 isOnchain
-                  ? "Refrescar estado de tesorería on-chain"
+                  ? "Actualizar estado de tesorería"
                   : "Reiniciar datos de demostración"
               }
               className="btn-glass hidden min-h-9 items-center gap-1.5 px-3 py-1.5 text-xs font-medium sm:inline-flex"
@@ -272,24 +267,24 @@ export function AppShell({ children }: { children: ReactNode }) {
                   strokeLinejoin="round"
                 />
               </svg>
-              <span>{isOnchain ? "Refrescar" : "Reiniciar demo"}</span>
+              <span>{isOnchain ? "Actualizar" : "Reiniciar"}</span>
             </button>
 
             <WalletButton label="Phantom" />
 
             <button
               type="button"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              aria-expanded={mobileMenuOpen}
-              aria-controls="mobile-nav-drawer"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-expanded={menuOpen}
+              aria-controls="nav-drawer"
               aria-label={
-                mobileMenuOpen
+                menuOpen
                   ? "Cerrar menú de navegación"
                   : "Abrir menú de navegación"
               }
-              className="btn-glass inline-flex h-11 w-11 shrink-0 items-center justify-center lg:hidden"
+              className="btn-glass inline-flex h-11 w-11 shrink-0 items-center justify-center"
             >
-              {mobileMenuOpen ? (
+              {menuOpen ? (
                 <svg
                   viewBox="0 0 20 20"
                   fill="none"
@@ -324,54 +319,56 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
 
-        {/* Accessible Collapsible Mobile Menu Drawer */}
-        {mobileMenuOpen ? (
+        {/* Accessible Collapsible Hamburger Menu Drawer (Desktop & Mobile) */}
+        {menuOpen ? (
           <div
-            id="mobile-nav-drawer"
+            id="nav-drawer"
             role="dialog"
-            aria-label="Menú de navegación móvil"
-            className="border-b border-white/20 bg-[#0B0A10] px-4 py-4 shadow-[0_24px_48px_rgba(0,0,0,0.95)] lg:hidden"
+            aria-label="Menú de navegación"
+            className="border-b border-white/20 bg-[#0B0A10] px-4 py-4 shadow-[0_24px_48px_rgba(0,0,0,0.95)]"
           >
-            <nav aria-label="Menú principal móvil" className="space-y-1.5">
-              {navItems.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMobileMenuOpen(false)}
-                  aria-current={item.active ? "page" : undefined}
-                  className={`flex min-h-[44px] items-center justify-between rounded-[8px] px-3.5 py-2.5 text-sm font-medium transition-colors ${
-                    item.active
-                      ? "border border-[#55E9AB]/50 bg-[#17161F] text-white"
-                      : "border border-white/12 bg-[#121212] text-white/85 hover:bg-[#17161F] hover:text-white"
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <NavIcon kind={item.icon} />
-                    <span>{item.label}</span>
-                  </span>
-                  {item.badge !== null ? (
-                    <span className="rounded-full bg-[#55E9AB] px-2 py-0.5 font-mono text-xs font-bold text-[#0B0A10]">
-                      {item.badge} pendientes
+            <div className="mx-auto max-w-7xl">
+              <nav aria-label="Menú completo" className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
+                {drawerNavItems.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMenuOpen(false)}
+                    aria-current={item.active ? "page" : undefined}
+                    className={`flex min-h-[44px] items-center justify-between rounded-[8px] px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                      item.active
+                        ? "border border-[#55E9AB]/50 bg-[#17161F] text-white"
+                        : "border border-white/12 bg-[#121212] text-white/85 hover:bg-[#17161F] hover:text-white"
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2.5">
+                      <NavIcon kind={item.icon} />
+                      <span>{item.label}</span>
                     </span>
-                  ) : null}
-                </Link>
-              ))}
-            </nav>
+                    {item.badge !== null ? (
+                      <span className="rounded-full bg-[#55E9AB] px-2 py-0.5 font-mono text-xs font-bold text-[#0B0A10]">
+                        {item.badge}
+                      </span>
+                    ) : null}
+                  </Link>
+                ))}
+              </nav>
 
-            <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/10 pt-3">
-              <span className="font-mono text-xs text-white/75">
-                Built on Solana · {solanaNetwork.label}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  resetMockData();
-                  setMobileMenuOpen(false);
-                }}
-                className="btn-glass min-h-[44px] shrink-0 px-3.5 py-2 text-xs font-medium whitespace-nowrap"
-              >
-                {isOnchain ? "Refrescar datos" : "Reiniciar demo"}
-              </button>
+              <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/10 pt-3">
+                <span className="font-mono text-xs text-white/70">
+                  {solanaNetwork.label}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetMockData();
+                    setMenuOpen(false);
+                  }}
+                  className="btn-glass min-h-[44px] shrink-0 px-3.5 py-2 text-xs font-medium whitespace-nowrap"
+                >
+                  {isOnchain ? "Actualizar datos" : "Reiniciar demo"}
+                </button>
+              </div>
             </div>
           </div>
         ) : null}
@@ -386,36 +383,35 @@ export function AppShell({ children }: { children: ReactNode }) {
       </main>
 
       {/* Subtle Footer (Desktop) */}
-      <footer className="hidden border-t border-white/10 bg-[#0B0A10]/90 py-6 text-xs text-white/70 lg:block">
+      <footer className="hidden border-t border-white/10 bg-[#0B0A10]/90 py-5 text-xs text-white/70 lg:block">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6">
           <div className="flex items-center gap-3">
             <span className="font-medium text-white">Mandate</span>
             <span className="text-white/30">·</span>
-            <span>Tesorería corporativa on-chain para agentes de IA</span>
+            <span>Control de pagos corporativos para agentes de IA</span>
           </div>
           <div className="flex items-center gap-3 font-mono text-[11px] text-white/75">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-2.5 py-1">
               <span className="h-1.5 w-1.5 rounded-full bg-[#55E9AB]" aria-hidden="true" />
               Built on Solana
             </span>
-            <span>Anchor Vault PDA · Pollar SIWS &amp; MCP</span>
           </div>
         </div>
       </footer>
 
-      {/* Fixed Bottom Mobile Bar for One-Thumb CFO Access (min 44px touch targets + safe-area) */}
+      {/* Fixed Bottom Mobile Bar for One-Thumb CFO Access (3 items: Panel, Aprobar, Cobros) */}
       <nav
         aria-label="Accesos rápidos móviles"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-[#0B0A10]/95 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] backdrop-blur-xl lg:hidden"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-4 gap-1.5">
-          {navItems.map((item) => (
+        <div className="mx-auto grid max-w-lg grid-cols-3 gap-2">
+          {primaryNavItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              onClick={() => setMobileMenuOpen(false)}
+              onClick={() => setMenuOpen(false)}
               aria-current={item.active ? "page" : undefined}
-              className={`flex min-h-[46px] items-center justify-center gap-1 rounded-[8px] px-1 text-center text-[11px] font-medium whitespace-nowrap transition-colors ${
+              className={`flex min-h-[46px] items-center justify-center gap-1.5 rounded-[8px] px-2 text-center text-xs font-medium whitespace-nowrap transition-colors ${
                 item.active
                   ? "border border-[#55E9AB]/50 bg-white/[0.12] text-white"
                   : "border border-white/10 bg-white/[0.04] text-white/75 hover:bg-white/[0.08] hover:text-white"

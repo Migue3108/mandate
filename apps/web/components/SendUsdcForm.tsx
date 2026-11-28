@@ -81,7 +81,7 @@ export function SendUsdcForm({
     } catch {
       setState({
         status: "error",
-        message: "Error de conexión con Pollar. Inténtalo de nuevo.",
+        message: "Error de conexión. Inténtalo de nuevo.",
       });
     }
   }
@@ -94,21 +94,21 @@ export function SendUsdcForm({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 id={`${uid}-title`} className="heading-h3 text-white">
-            Enviar USDC
+            Transferir USDC
           </h2>
           <p className="text-xs text-white/70">
-            Sin SOL: Pollar patrocina la comisión de red del envío.
+            Envío directo sin costo de comisión para el proveedor.
           </p>
         </div>
         <span className="rounded-full border border-[#55E9AB]/35 bg-[#55E9AB]/12 px-3 py-1 font-mono text-xs text-[#55E9AB]">
-          Fees patrocinados
+          Sin comisión
         </span>
       </div>
 
       <form onSubmit={handleSubmit} noValidate className="mt-4 space-y-4">
         <div>
           <label htmlFor={destId} className="text-xs font-medium text-white">
-            Dirección de destino (Solana)
+            Cuenta destino
           </label>
           <input
             id={destId}
@@ -117,7 +117,7 @@ export function SendUsdcForm({
             onChange={(e) => setDestination(e.target.value)}
             autoComplete="off"
             spellCheck={false}
-            placeholder="Clave pública de la wallet destino"
+            placeholder="Dirección Solana del destinatario"
             aria-invalid={Boolean(errors.destination)}
             aria-describedby={errors.destination ? `${destId}-err` : undefined}
             disabled={loading}
@@ -148,7 +148,7 @@ export function SendUsdcForm({
             className={inputClass}
           />
           <p id={`${amountId}-hint`} className="mt-1 text-xs text-white/70">
-            Saldo disponible: {balance ?? "—"} USDC
+            Disponible: {balance ?? "—"} USDC
           </p>
           {errors.amount ? (
             <p id={`${amountId}-err`} role="alert" className="mt-1 text-xs text-[#FF8A95]">
@@ -162,7 +162,7 @@ export function SendUsdcForm({
           disabled={loading}
           className="btn-pill-white inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold disabled:opacity-60 sm:w-auto"
         >
-          {loading ? "Enviando…" : "Enviar USDC"}
+          {loading ? "Enviando…" : "Transferir USDC"}
         </button>
       </form>
 
@@ -170,10 +170,10 @@ export function SendUsdcForm({
         {state.status === "success" ? (
           <div className="rounded-xl border border-[#55E9AB]/40 bg-[#55E9AB]/10 p-4 text-sm text-white">
             <p className="font-semibold text-[#55E9AB]">
-              {state.pending ? "Envío en proceso" : "Envío exitoso"}
+              {state.pending ? "Transferencia en proceso" : "Transferencia enviada"}
             </p>
             <p className="mt-1 font-mono text-xs break-all text-white/80">
-              Firma: {state.hash}
+              Recibo: {state.hash}
             </p>
             <a
               href={`https://explorer.solana.com/tx/${state.hash}${getExplorerClusterQuery(rpcUrl)}`}
@@ -181,7 +181,7 @@ export function SendUsdcForm({
               rel="noopener noreferrer"
               className="btn-glass mt-3 inline-flex min-h-[44px] items-center justify-center px-3.5 py-2 text-xs font-medium sm:min-h-9"
             >
-              Ver transacción en Solana Explorer ↗
+              Ver recibo ↗
             </a>
           </div>
         ) : null}
@@ -190,7 +190,7 @@ export function SendUsdcForm({
             role="alert"
             className="rounded-xl border border-[#FF5C6C]/40 bg-[#FF5C6C]/12 p-4 text-sm text-[#FF8A95]"
           >
-            <p className="font-semibold text-white">No se envió el USDC</p>
+            <p className="font-semibold text-white">No se completó el envío</p>
             <p className="mt-1 text-xs">{state.message}</p>
           </div>
         ) : null}
