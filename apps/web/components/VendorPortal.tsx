@@ -404,7 +404,7 @@ function VendorPortalActive() {
             <button
               type="button"
               onClick={logout}
-              className="btn-glass min-h-8 px-3 py-1 text-xs font-medium"
+              className="btn-glass min-h-[44px] px-3 py-1.5 text-xs font-medium sm:min-h-9"
             >
               Cerrar sesión
             </button>
@@ -421,7 +421,7 @@ function VendorPortalActive() {
                 <button
                   type="button"
                   onClick={() => void handleCopyAddress()}
-                  className="btn-glass inline-flex min-h-10 items-center justify-center px-3.5 py-2 text-xs font-medium"
+                  className="btn-glass inline-flex min-h-[44px] items-center justify-center px-3.5 py-2 text-xs font-medium sm:min-h-10"
                 >
                   {copied ? "✓ Dirección copiada" : "Copiar dirección"}
                 </button>
@@ -430,7 +430,7 @@ function VendorPortalActive() {
                     href={addressExplorerUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="btn-glass inline-flex min-h-10 items-center justify-center px-3.5 py-2 text-xs font-medium"
+                    className="btn-glass inline-flex min-h-[44px] items-center justify-center px-3.5 py-2 text-xs font-medium sm:min-h-10"
                   >
                     Ver en Solana Explorer ↗
                   </a>
@@ -456,7 +456,7 @@ function VendorPortalActive() {
                 type="button"
                 onClick={() => void handleRefreshAll()}
                 disabled={balanceState.status === "loading"}
-                className="btn-glass min-h-8 px-3 py-1 text-xs font-medium disabled:opacity-50"
+                className="btn-glass min-h-[44px] px-3 py-1.5 text-xs font-medium disabled:opacity-50 sm:min-h-9"
               >
                 {balanceState.status === "loading" ? "Actualizando…" : "Actualizar"}
               </button>
@@ -597,7 +597,7 @@ function VendorPortalActive() {
                         href={explorer.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="btn-glass min-h-8 px-3 py-1.5 text-xs font-medium"
+                        className="btn-glass inline-flex min-h-[44px] items-center justify-center px-3.5 py-2 text-xs font-medium sm:min-h-9"
                       >
                         Explorer ↗
                       </a>
@@ -628,19 +628,17 @@ export function VendorPortal() {
             aria-hidden="true"
           />
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 font-mono text-xs text-white/80">
-            Entorno de demostración · Pollar SDK
+            Acceso por correo · Wallet sin frases semilla
           </span>
           <h2 className="heading-h3 mt-3 text-white">
-            Wallet embebida por correo y rampa SPEI/MXN
+            Recibe pagos en USDC y retira a tu banco por SPEI
           </h2>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/75">
-            Con{" "}
-            <code className="rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-xs text-[#55E9AB]">
-              NEXT_PUBLIC_POLLAR_API_KEY
-            </code>{" "}
-            activa, el proveedor inicia sesión con su correo, recibe una wallet
-            Solana sin frases semilla y retira sus USDC a pesos mexicanos vía
-            SPEI con <code className="font-mono text-xs">RampWidget</code>.
+            Como proveedor autorizado de Mandate, inicias sesión únicamente con
+            tu correo electrónico. Pollar gestiona tu cuenta en Solana de forma
+            transparente para que consultes cada factura liquidada en tiempo
+            real y conviertas tus USDC a pesos mexicanos (MXN) directo a tu
+            CLABE interbancaria vía SPEI.
           </p>
         </section>
 
@@ -698,7 +696,7 @@ export function VendorPortal() {
                       href={explorer.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="btn-glass min-h-9 px-3 py-1.5 text-xs font-medium"
+                      className="btn-glass inline-flex min-h-[44px] items-center justify-center px-3.5 py-2 text-xs font-medium sm:min-h-9"
                     >
                       Explorer ↗
                     </a>

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTreasury } from "@/components/TreasuryProvider";
+import { ConnectPhantomCta } from "@/components/WalletButton";
 import { formatUsdc } from "@/lib/mock";
 import type { KillSwitchScope } from "@/lib/types";
 
@@ -23,6 +24,8 @@ function KillSwitchRow({
   subtitle,
   paused,
   disabled,
+  disabledReason,
+  isSimulatedMode,
   inheritedPauseNote,
   onRequestToggle,
 }: {
@@ -30,8 +33,10 @@ function KillSwitchRow({
   subtitle: string;
   paused: boolean;
   disabled: boolean;
+  disabledReason?: string;
+  isSimulatedMode: boolean;
   inheritedPauseNote?: string;
-  onRequestToggle: () => void;
+  onRequestToggle: (triggerEl: HTMLButtonElement) => void;
 }) {
   return (
     <div
@@ -80,60 +85,70 @@ function KillSwitchRow({
         ) : null}
       </div>
 
-      <button
-        type="button"
-        disabled={disabled}
-        title={
-          disabled
-            ? "Conecta Phantom vía Pollar para operar el interruptor de emergencia"
-            : undefined
-        }
-        aria-label={
-          paused
-            ? `Reactivar pagos autónomos para ${title}`
-            : `Pausar inmediatamente pagos autónomos para ${title}`
-        }
-        onClick={onRequestToggle}
-        className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-[8px] border px-4 py-2 text-xs font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
-          paused
-            ? "border-[#55E9AB]/40 bg-[#55E9AB] text-[#0B0A10] hover:bg-[#55E9AB]/90"
-            : "border-[#FF5C6C]/50 bg-[#FF5C6C]/20 text-[#FF8A95] hover:bg-[#FF5C6C] hover:text-[#0B0A10]"
-        }`}
-      >
-        {paused ? (
-          <>
-            <svg
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              className="h-3.5 w-3.5"
-              aria-hidden="true"
-            >
-              <path
-                d="M5 3.5L12.5 8L5 12.5V3.5Z"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span>Reactivar</span>
-          </>
-        ) : (
-          <>
-            <svg
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              className="h-3.5 w-3.5"
-              aria-hidden="true"
-            >
-              <path d="M5.5 4v8M10.5 4v8" strokeLinecap="round" />
-            </svg>
-            <span>Pausar ahora</span>
-          </>
-        )}
-      </button>
+      <div className="flex shrink-0 flex-col items-stretch gap-1 sm:items-end">
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label={
+            paused
+              ? `Reactivar pagos autónomos para ${title}`
+              : `Pausar inmediatamente pagos autónomos para ${title}`
+          }
+          onClick={(e) => onRequestToggle(e.currentTarget)}
+          className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-[8px] border px-4 py-2 text-xs font-semibold transition-all ${
+            disabled
+              ? "cursor-not-allowed border-white/10 bg-white/[0.04] text-white/40 opacity-50 grayscale"
+              : paused
+                ? "border-[#55E9AB]/40 bg-[#55E9AB] text-[#0B0A10] hover:bg-[#55E9AB]/90"
+                : "border-[#FF5C6C]/50 bg-[#FF5C6C]/20 text-[#FF8A95] hover:bg-[#FF5C6C] hover:text-[#0B0A10]"
+          }`}
+        >
+          {paused ? (
+            <>
+              <svg
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                className="h-3.5 w-3.5"
+                aria-hidden="true"
+              >
+                <path
+                  d="M5 3.5L12.5 8L5 12.5V3.5Z"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span>Reactivar</span>
+            </>
+          ) : (
+            <>
+              <svg
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                className="h-3.5 w-3.5"
+                aria-hidden="true"
+              >
+                <path d="M5.5 4v8M10.5 4v8" strokeLinecap="round" />
+              </svg>
+              <span>Pausar ahora</span>
+            </>
+          )}
+          {isSimulatedMode && !disabled ? (
+            <span className="rounded bg-black/25 px-1.5 py-0.5 font-mono text-[10px] font-normal">
+              Simulado
+            </span>
+          ) : null}
+        </button>
+
+        {disabled && disabledReason ? (
+          <p className="text-[11px] font-medium text-[#FFD085]">
+            {disabledReason}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -141,6 +156,7 @@ function KillSwitchRow({
 export function KillSwitch() {
   const {
     companyState,
+    isOnchain,
     canSignOnchain,
     isSubmittingTx,
     toggleKillSwitch,
@@ -151,18 +167,62 @@ export function KillSwitch() {
   const [txFeedback, setTxFeedback] = useState<{
     type: "success" | "error";
     message: string;
+    simulated?: boolean;
   } | null>(null);
 
+  const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
+  const confirmBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  // In Demo mode (!isOnchain), allow interactive demonstration without wallet.
+  // In Live on-chain mode (isOnchain), require connected external Phantom wallet.
+  const requiresWalletForAction = isOnchain && !canSignOnchain;
+  const isSimulatedMode = !isOnchain && !canSignOnchain;
+
+  function closeDialog() {
+    setPendingAction(null);
+    window.setTimeout(() => {
+      lastTriggerRef.current?.focus();
+    }, 0);
+  }
+
   useEffect(() => {
+    if (!pendingAction) return;
+    const focusTimer = window.setTimeout(() => {
+      confirmBtnRef.current?.focus();
+    }, 10);
+
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && pendingAction && !isSubmittingTx) {
+      if (e.key === "Escape" && !isSubmittingTx) {
+        e.preventDefault();
         setPendingAction(null);
+        window.setTimeout(() => {
+          lastTriggerRef.current?.focus();
+        }, 0);
+        return;
+      }
+      if (e.key === "Tab") {
+        const focusables = [cancelBtnRef.current, confirmBtnRef.current].filter(
+          (el): el is HTMLButtonElement => Boolean(el && !el.disabled),
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     }
-    if (pendingAction) {
-      window.addEventListener("keydown", onKeyDown);
-    }
-    return () => window.removeEventListener("keydown", onKeyDown);
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, [pendingAction, isSubmittingTx]);
 
   const pausedDepartmentsCount = companyState.departments.filter(
@@ -186,13 +246,15 @@ export function KillSwitch() {
       });
       return;
     }
+    const simulated = res.signature === "SIMULATED_DEMO" || isSimulatedMode;
     setTxFeedback({
       type: "success",
+      simulated,
       message: pendingAction.willPause
         ? `Kill Switch activado: ${pendingAction.targetName} quedó en estado Pausado.`
         : `${pendingAction.targetName} fue reactivado correctamente.`,
     });
-    setPendingAction(null);
+    closeDialog();
   }
 
   return (
@@ -243,6 +305,7 @@ export function KillSwitch() {
           </p>
         </div>
 
+        {/* Scope Tabs — >=44px touch height on mobile */}
         <div
           className="grid grid-cols-3 gap-1 rounded-[10px] border border-white/15 bg-[#0B0A10]/80 p-1 sm:w-auto"
           role="tablist"
@@ -266,7 +329,7 @@ export function KillSwitch() {
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setActiveScope(scope)}
-                className={`flex min-h-9 items-center justify-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-medium transition-colors ${
+                className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-[8px] px-3 py-2 text-xs font-medium transition-colors sm:min-h-10 ${
                   isSelected
                     ? "border border-white/20 bg-white/[0.12] text-white"
                     : "text-white/70 hover:text-white"
@@ -284,41 +347,70 @@ export function KillSwitch() {
         </div>
       </div>
 
+      {/* Wallet / Demo Notice with Primary Connect Phantom CTA */}
       {!canSignOnchain ? (
         <div
           role="note"
-          className="mt-4 flex items-center gap-2.5 rounded-xl border border-[#FFB547]/35 bg-[#FFB547]/10 px-3.5 py-2.5 text-xs text-[#FFD085]"
+          className="mt-4 flex flex-col justify-between gap-3 rounded-xl border border-[#FFB547]/35 bg-[#FFB547]/10 p-3.5 text-xs text-[#FFD085] sm:flex-row sm:items-center"
         >
-          <svg
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            className="h-4 w-4 shrink-0 text-[#FFB547]"
-            aria-hidden="true"
-          >
-            <path
-              d="M8 5.5v3.5M8 11.5h.01M3.2 13.5h9.6c.8 0 1.3-.85.9-1.55L8.9 3.4c-.4-.7-1.4-.7-1.8 0L2.3 11.95c-.4.7.1 1.55.9 1.55Z"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <span>
-            Conecta tu wallet <strong>Phantom vía Pollar SIWS</strong> para firmar instrucciones de Kill Switch como CFO.
-          </span>
+          <div className="flex items-start gap-2.5">
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              className="mt-0.5 h-4 w-4 shrink-0 text-[#FFB547]"
+              aria-hidden="true"
+            >
+              <path
+                d="M8 5.5v3.5M8 11.5h.01M3.2 13.5h9.6c.8 0 1.3-.85.9-1.55L8.9 3.4c-.4-.7-1.4-.7-1.8 0L2.3 11.95c-.4.7.1 1.55.9 1.55Z"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span>
+              {isOnchain ? (
+                <>
+                  Conecta tu wallet <strong>Phantom vía Pollar SIWS</strong> para
+                  firmar instrucciones de Kill Switch on-chain como CFO.
+                </>
+              ) : (
+                <>
+                  Sin wallet Phantom conectada: puedes probar el Kill Switch en{" "}
+                  <strong>Modo Demo (Simulado)</strong> o conectar Phantom vía
+                  Pollar SIWS.
+                </>
+              )}
+            </span>
+          </div>
+          <ConnectPhantomCta
+            label="Conectar Phantom"
+            onDemoAction={() =>
+              setPendingAction({
+                scope: "company",
+                targetName: companyState.name,
+                willPause: !companyState.paused,
+              })
+            }
+          />
         </div>
       ) : null}
 
       {txFeedback ? (
         <div
           role={txFeedback.type === "error" ? "alert" : "status"}
-          className={`mt-4 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+          className={`mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
             txFeedback.type === "error"
               ? "border-[#FF5C6C]/40 bg-[#FF5C6C]/15 text-[#FF8A95]"
               : "border-[#55E9AB]/35 bg-[#55E9AB]/12 text-[#55E9AB]"
           }`}
         >
-          {txFeedback.message}
+          <span>{txFeedback.message}</span>
+          {txFeedback.simulated ? (
+            <span className="rounded-full border border-[#55E9AB]/40 bg-[#0B0A10] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#55E9AB]">
+              Simulado
+            </span>
+          ) : null}
         </div>
       ) : null}
 
@@ -332,14 +424,21 @@ export function KillSwitch() {
                 : "La tesorería general permite pagos dentro de las políticas configuradas."
             }
             paused={companyState.paused}
-            disabled={!canSignOnchain || isSubmittingTx}
-            onRequestToggle={() =>
+            disabled={requiresWalletForAction || isSubmittingTx}
+            disabledReason={
+              requiresWalletForAction
+                ? "Requiere conectar Phantom para firmar on-chain"
+                : undefined
+            }
+            isSimulatedMode={isSimulatedMode}
+            onRequestToggle={(triggerEl) => {
+              lastTriggerRef.current = triggerEl;
               setPendingAction({
                 scope: "company",
                 targetName: companyState.name,
                 willPause: !companyState.paused,
-              })
-            }
+              });
+            }}
           />
         ) : null}
 
@@ -350,20 +449,27 @@ export function KillSwitch() {
                 title={dept.name}
                 subtitle={`Límite del periodo: ${formatUsdc(dept.limitUsdc)} · Tope diario: ${formatUsdc(dept.dailyLimitUsdc)}`}
                 paused={dept.paused}
-                disabled={!canSignOnchain || isSubmittingTx}
+                disabled={requiresWalletForAction || isSubmittingTx}
+                disabledReason={
+                  requiresWalletForAction
+                    ? "Requiere conectar Phantom para firmar on-chain"
+                    : undefined
+                }
+                isSimulatedMode={isSimulatedMode}
                 inheritedPauseNote={
                   companyState.paused && !dept.paused
                     ? "Bloqueado actualmente por pausa global de empresa."
                     : undefined
                 }
-                onRequestToggle={() =>
+                onRequestToggle={(triggerEl) => {
+                  lastTriggerRef.current = triggerEl;
                   setPendingAction({
                     scope: "department",
                     targetId: dept.id,
                     targetName: dept.name,
                     willPause: !dept.paused,
-                  })
-                }
+                  });
+                }}
               />
             ))
           : null}
@@ -386,29 +492,37 @@ export function KillSwitch() {
                   title={agent.name}
                   subtitle={`${agent.departmentName} · Límite/tx: ${formatUsdc(agent.perTxLimitUsdc)} · Llave: ${agent.walletMock}`}
                   paused={agent.paused}
-                  disabled={!canSignOnchain || isSubmittingTx}
+                  disabled={requiresWalletForAction || isSubmittingTx}
+                  disabledReason={
+                    requiresWalletForAction
+                      ? "Requiere conectar Phantom para firmar on-chain"
+                      : undefined
+                  }
+                  isSimulatedMode={isSimulatedMode}
                   inheritedPauseNote={inheritedPauseNote}
-                  onRequestToggle={() =>
+                  onRequestToggle={(triggerEl) => {
+                    lastTriggerRef.current = triggerEl;
                     setPendingAction({
                       scope: "agent",
                       targetId: agent.id,
                       targetName: agent.name,
                       willPause: !agent.paused,
-                    })
-                  }
+                    });
+                  }}
                 />
               );
             })
           : null}
       </div>
 
-      {/* Confirmation Modal */}
+      {/* Confirmation AlertDialog with Focus Trap & Escape return focus */}
       {pendingAction ? (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 backdrop-blur-md sm:items-center"
-          role="dialog"
+          role="alertdialog"
           aria-modal="true"
           aria-labelledby="kill-switch-modal-title"
+          aria-describedby="kill-switch-modal-desc"
         >
           <div
             className={`w-full max-w-md rounded-2xl border bg-[#121212] p-6 shadow-2xl ${
@@ -417,56 +531,66 @@ export function KillSwitch() {
                 : "border-[#55E9AB]/40"
             }`}
           >
-            <div className="flex items-center gap-3">
-              <span
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
-                  pendingAction.willPause
-                    ? "border-[#FF5C6C]/40 bg-[#FF5C6C]/15 text-[#FF5C6C]"
-                    : "border-[#55E9AB]/40 bg-[#55E9AB]/15 text-[#55E9AB]"
-                }`}
-                aria-hidden="true"
-              >
-                <svg
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  className="h-5 w-5"
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
+                    pendingAction.willPause
+                      ? "border-[#FF5C6C]/40 bg-[#FF5C6C]/15 text-[#FF5C6C]"
+                      : "border-[#55E9AB]/40 bg-[#55E9AB]/15 text-[#55E9AB]"
+                  }`}
+                  aria-hidden="true"
                 >
-                  <path
-                    d="M10 3v6M6.2 5.2a7 7 0 1 0 7.6 0"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </span>
-              <div>
-                <p className="font-mono text-[11px] tracking-wider text-white/70 uppercase">
-                  Confirmación de Seguridad CFO
-                </p>
-                <h3
-                  id="kill-switch-modal-title"
-                  className="text-lg font-medium tracking-[-0.02em] text-white"
-                >
-                  {pendingAction.willPause
-                    ? `¿Pausar ${SCOPE_LABELS[pendingAction.scope].toLowerCase()}?`
-                    : `¿Reactivar ${SCOPE_LABELS[pendingAction.scope].toLowerCase()}?`}
-                </h3>
+                  <svg
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    className="h-5 w-5"
+                  >
+                    <path
+                      d="M10 3v6M6.2 5.2a7 7 0 1 0 7.6 0"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
+                <div>
+                  <p className="font-mono text-[11px] tracking-wider text-white/70 uppercase">
+                    Confirmación de Seguridad CFO
+                  </p>
+                  <h3
+                    id="kill-switch-modal-title"
+                    className="text-lg font-medium tracking-[-0.02em] text-white"
+                  >
+                    {pendingAction.willPause
+                      ? `¿Pausar ${SCOPE_LABELS[pendingAction.scope].toLowerCase()}?`
+                      : `¿Reactivar ${SCOPE_LABELS[pendingAction.scope].toLowerCase()}?`}
+                  </h3>
+                </div>
               </div>
+              {isSimulatedMode ? (
+                <span className="rounded-full border border-[#55E9AB]/40 bg-[#55E9AB]/12 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#55E9AB]">
+                  Simulado
+                </span>
+              ) : null}
             </div>
 
-            <p className="mt-4 text-sm leading-relaxed text-white/75">
+            <p
+              id="kill-switch-modal-desc"
+              className="mt-4 text-sm leading-relaxed text-white/75"
+            >
               {pendingAction.willPause ? (
                 <>
                   Vas a activar el Kill Switch sobre{" "}
                   <strong className="font-semibold text-white">
                     {pendingAction.targetName}
                   </strong>
-                  . Cualquier solicitud de pago del agente será rechazada on-chain con motivo{" "}
+                  . Cualquier solicitud de pago del agente será rechazada con motivo{" "}
                   <span className="rounded border border-[#FF5C6C]/35 bg-[#FF5C6C]/15 px-1.5 py-0.5 font-mono text-xs text-[#FF8A95]">
                     Paused · Política o entidad pausada
                   </span>{" "}
-                  hasta que lo reactives con Phantom.
+                  hasta que lo reactives.
                 </>
               ) : (
                 <>
@@ -481,16 +605,18 @@ export function KillSwitch() {
 
             <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
               <button
+                ref={cancelBtnRef}
                 type="button"
                 disabled={isSubmittingTx}
-                onClick={() => setPendingAction(null)}
+                onClick={closeDialog}
                 className="btn-glass min-h-[44px] px-4 py-2.5 text-sm font-medium"
               >
                 Cancelar
               </button>
               <button
+                ref={confirmBtnRef}
                 type="button"
-                disabled={!canSignOnchain || isSubmittingTx}
+                disabled={requiresWalletForAction || isSubmittingTx}
                 onClick={() => void handleConfirm()}
                 className={`min-h-[44px] rounded-[8px] px-5 py-2.5 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                   pendingAction.willPause
@@ -501,8 +627,12 @@ export function KillSwitch() {
                 {isSubmittingTx
                   ? "Esperando firma en Phantom…"
                   : pendingAction.willPause
-                    ? "Confirmar pausa de emergencia"
-                    : "Confirmar reactivación"}
+                    ? isSimulatedMode
+                      ? "Confirmar pausa (Simulado)"
+                      : "Confirmar pausa de emergencia"
+                    : isSimulatedMode
+                      ? "Confirmar reactivación (Simulado)"
+                      : "Confirmar reactivación"}
               </button>
             </div>
           </div>

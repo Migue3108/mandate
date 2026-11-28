@@ -88,7 +88,7 @@ const POLLAR_TOUCHPOINTS = [
       "El agente de IA consulta balances y estado de cuentas en modo solo lectura a través de Pollar MCP Gateway (mcp.api.pollar.xyz/mcp) antes de solicitar cada pago.",
   },
   {
-    title: "RampWidget MXN/SPEI (Mainnet)",
+    title: "Rampa MXN/SPEI (Mainnet)",
     tag: "Fiat ↔ USDC",
     description:
       "Rampa de entrada y salida en pesos mexicanos vía SPEI para fondear o liquidar la tesorería. En Solana las rampas operan únicamente en mainnet; en devnet se presenta como cotización informativa.",

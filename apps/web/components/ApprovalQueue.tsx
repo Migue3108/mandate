@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useTreasury } from "@/components/TreasuryProvider";
-import { WalletButton } from "@/components/WalletButton";
+import { ConnectPhantomCta } from "@/components/WalletButton";
 import {
   formatTimestamp,
   formatUsdc,
@@ -46,15 +46,72 @@ export function ApprovalQueue() {
     type: "approved" | "rejected" | "error";
     invoiceId: string;
     amountUsdc: number;
+    simulated?: boolean;
     message?: string;
   } | null>(null);
+
+  const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const cancelModalBtnRef = useRef<HTMLButtonElement | null>(null);
+  const confirmModalBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  // In Demo mode (!isOnchain), allow interactive demonstration without wallet.
+  // In Live on-chain mode (isOnchain), require connected external Phantom wallet.
+  const requiresWalletForAction = isOnchain && !canSignOnchain;
+  const isSimulatedMode = !isOnchain && !canSignOnchain;
 
   const pendingPayments = payments.filter(
     (item) => item.status === "PendingApproval",
   );
   const resolvedPayments = payments
     .filter((item) => item.status !== "PendingApproval")
-    .slice(0, 4);
+    .slice(0, 5);
+
+  function closeConfirmDialog() {
+    setConfirmDecision(null);
+    window.setTimeout(() => {
+      lastTriggerRef.current?.focus();
+    }, 0);
+  }
+
+  useEffect(() => {
+    if (!confirmDecision) return;
+    const focusTimer = window.setTimeout(() => {
+      confirmModalBtnRef.current?.focus();
+    }, 10);
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && !isSubmittingTx) {
+        e.preventDefault();
+        setConfirmDecision(null);
+        window.setTimeout(() => {
+          lastTriggerRef.current?.focus();
+        }, 0);
+        return;
+      }
+      if (e.key === "Tab") {
+        const focusables = [
+          cancelModalBtnRef.current,
+          confirmModalBtnRef.current,
+        ].filter((el): el is HTMLButtonElement => Boolean(el && !el.disabled));
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [confirmDecision, isSubmittingTx]);
 
   async function executeApprove(
     id: string,
@@ -62,9 +119,9 @@ export function ApprovalQueue() {
     amountUsdc: number,
   ) {
     setActiveTxId(id);
-    setConfirmDecision(null);
     const res = await approvePayment(id);
     setActiveTxId(null);
+    closeConfirmDialog();
     if (!res.ok) {
       setFeedback({
         type: "error",
@@ -74,13 +131,16 @@ export function ApprovalQueue() {
       });
       return;
     }
+    const simulated = res.signature === "SIMULATED_DEMO" || isSimulatedMode;
     setFeedback({
       type: "approved",
       invoiceId,
       amountUsdc,
-      message: res.signature
-        ? `Firma confirmada en Solana (${res.signature.slice(0, 8)}…).`
-        : "Pago liberado desde el vault USDC hacia el proveedor.",
+      simulated,
+      message:
+        res.signature && res.signature !== "SIMULATED_DEMO"
+          ? `Firma confirmada en Solana (${res.signature.slice(0, 8)}…).`
+          : "Pago liberado desde el vault USDC hacia el proveedor.",
     });
   }
 
@@ -96,9 +156,9 @@ export function ApprovalQueue() {
         ? fallbackReason
         : "RejectedByApprover");
     setActiveTxId(id);
-    setConfirmDecision(null);
     const res = await rejectPayment(id, chosenReason);
     setActiveTxId(null);
+    closeConfirmDialog();
     if (!res.ok) {
       setFeedback({
         type: "error",
@@ -108,25 +168,26 @@ export function ApprovalQueue() {
       });
       return;
     }
+    const simulated = res.signature === "SIMULATED_DEMO" || isSimulatedMode;
     setFeedback({
       type: "rejected",
       invoiceId,
       amountUsdc,
-      message: res.signature
-        ? `Rechazo firmado en Solana (${res.signature.slice(0, 8)}…).`
-        : `Motivo registrado: ${getRejectReasonLabel(chosenReason)}.`,
+      simulated,
+      message:
+        res.signature && res.signature !== "SIMULATED_DEMO"
+          ? `Rechazo firmado en Solana (${res.signature.slice(0, 8)}…).`
+          : `Motivo registrado: ${getRejectReasonLabel(chosenReason)}.`,
     });
   }
 
   return (
     <div className="space-y-6">
-      {/* Phantom SIWS Signature Status Bar */}
+      {/* Phantom SIWS Signature Status Bar with Primary Connect Phantom CTA */}
       <section
         aria-label="Estado de firma en Phantom"
         className={`surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between ${
-          canSignOnchain
-            ? "border-[#55E9AB]/35"
-            : "border-[#FFB547]/40"
+          canSignOnchain ? "border-[#55E9AB]/35" : "border-[#FFB547]/40"
         }`}
       >
         <div className="flex items-start gap-3">
@@ -177,19 +238,39 @@ export function ApprovalQueue() {
                     : "bg-[#FFB547]/20 text-[#FFD085]"
                 }`}
               >
-                {canSignOnchain ? "LISTO PARA FIRMAR" : "SIN WALLET EXTERNA"}
+                {canSignOnchain
+                  ? "LISTO PARA FIRMAR"
+                  : isOnchain
+                    ? "SIN WALLET EXTERNA"
+                    : "MODO DEMO INTERACTIVO"}
               </span>
             </div>
             <p className="mt-0.5 text-xs text-white/70">
               {canSignOnchain && cfoAddress
                 ? `Autorizador activo: ${cfoAddress.slice(0, 6)}…${cfoAddress.slice(-6)} · Firma instrucciones Anchor.`
-                : "Conecta tu wallet Phantom para autorizar o rechazar facturas retenidas por política."}
+                : isOnchain
+                  ? "Conecta tu wallet Phantom para autorizar o rechazar facturas retenidas por política."
+                  : "En Modo Demo puedes simular la aprobación o rechazo del CFO, o conectar Phantom vía Pollar SIWS."}
             </p>
           </div>
         </div>
 
         <div className="shrink-0">
-          <WalletButton />
+          <ConnectPhantomCta
+            label="Conectar Phantom"
+            onDemoAction={() => {
+              const first = pendingPayments[0];
+              if (first) {
+                setConfirmDecision({
+                  action: "approve",
+                  id: first.id,
+                  invoiceId: first.invoiceId,
+                  vendorName: first.vendorName,
+                  amountUsdc: first.amountUsdc,
+                });
+              }
+            }}
+          />
         </div>
       </section>
 
@@ -205,13 +286,20 @@ export function ApprovalQueue() {
         >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="font-semibold text-white">
-                {feedback.type === "error"
-                  ? `No se pudo procesar ${feedback.invoiceId}`
-                  : feedback.type === "approved"
-                    ? `Factura ${feedback.invoiceId} (${formatUsdc(feedback.amountUsdc)}) aprobada`
-                    : `Factura ${feedback.invoiceId} (${formatUsdc(feedback.amountUsdc)}) rechazada`}
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-semibold text-white">
+                  {feedback.type === "error"
+                    ? `No se pudo procesar ${feedback.invoiceId}`
+                    : feedback.type === "approved"
+                      ? `Factura ${feedback.invoiceId} (${formatUsdc(feedback.amountUsdc)}) aprobada`
+                      : `Factura ${feedback.invoiceId} (${formatUsdc(feedback.amountUsdc)}) rechazada`}
+                </p>
+                {feedback.simulated ? (
+                  <span className="rounded-full border border-[#55E9AB]/40 bg-[#0B0A10] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#55E9AB]">
+                    Simulado
+                  </span>
+                ) : null}
+              </div>
               <p className="mt-1 text-xs opacity-90">
                 {feedback.message ??
                   (feedback.type === "error"
@@ -223,7 +311,7 @@ export function ApprovalQueue() {
               type="button"
               onClick={() => setFeedback(null)}
               aria-label="Cerrar aviso"
-              className="rounded-lg p-1 text-white/70 hover:bg-white/10 hover:text-white"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-white/70 hover:bg-white/10 hover:text-white"
             >
               ✕
             </button>
@@ -305,6 +393,7 @@ export function ApprovalQueue() {
                 ? payment.reason
                 : "RejectedByApprover");
             const isSigningThis = isSubmittingTx && activeTxId === payment.id;
+            const isBtnDisabled = requiresWalletForAction || isSubmittingTx;
 
             return (
               <article
@@ -366,7 +455,7 @@ export function ApprovalQueue() {
                   <div>
                     <dt className="text-white/65">Política activada</dt>
                     <dd className="mt-0.5 font-medium text-[#FFD085]">
-                      Supera umbral automático (100 USDC)
+                      Supera umbral automático (8 USDC)
                     </dd>
                   </div>
                 </dl>
@@ -401,149 +490,201 @@ export function ApprovalQueue() {
                   </select>
                 </div>
 
-                {/* Confirmation Step or Large >=48px CFO Touch Buttons */}
-                {confirmDecision && confirmDecision.id === payment.id ? (
-                  <div
-                    role="region"
-                    aria-label={`Confirmar decisión para ${payment.invoiceId}`}
-                    className={`mt-4 rounded-xl border p-4 ${
-                      confirmDecision.action === "approve"
-                        ? "border-[#55E9AB]/45 bg-[#55E9AB]/10"
-                        : "border-[#FF5C6C]/45 bg-[#FF5C6C]/10"
+                {/* Large >=48px CFO Touch Buttons with visually distinct disabled state */}
+                <div className="mt-5 grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    disabled={isBtnDisabled}
+                    aria-label={`Rechazar factura ${payment.invoiceId} de ${payment.vendorName} por ${formatUsdc(payment.amountUsdc)}`}
+                    onClick={(e) => {
+                      lastTriggerRef.current = e.currentTarget;
+                      setConfirmDecision({
+                        action: "reject",
+                        id: payment.id,
+                        invoiceId: payment.invoiceId,
+                        vendorName: payment.vendorName,
+                        amountUsdc: payment.amountUsdc,
+                        reason: activeReason,
+                      });
+                    }}
+                    className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[8px] border px-4 py-3 text-sm font-semibold transition-all ${
+                      isBtnDisabled
+                        ? "cursor-not-allowed border-white/10 bg-white/[0.04] text-white/40 opacity-50 grayscale"
+                        : "border-[#FF5C6C]/50 bg-[#FF5C6C]/18 text-[#FF8A95] hover:bg-[#FF5C6C] hover:text-[#0B0A10] active:scale-[0.99]"
                     }`}
                   >
-                    <p className="text-xs font-semibold tracking-wider text-white uppercase">
-                      {confirmDecision.action === "approve"
-                        ? "Confirmar liberación de fondos en Phantom"
-                        : "Confirmar rechazo auditado en Phantom"}
-                    </p>
-                    <p className="mt-1 text-xs text-white/80">
-                      {confirmDecision.action === "approve"
-                        ? `Se transferirán ${formatUsdc(payment.amountUsdc)} desde el vault PDA hacia ${payment.vendorName}.`
-                        : `Se marcará ${payment.invoiceId} como Rechazado con motivo "${getRejectReasonLabel(activeReason)}".`}
-                    </p>
-                    <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <button
-                        type="button"
-                        disabled={isSubmittingTx}
-                        onClick={() => setConfirmDecision(null)}
-                        className="btn-glass min-h-[48px] px-4 py-3 text-sm font-medium"
-                      >
-                        Volver atrás
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!canSignOnchain || isSubmittingTx}
-                        onClick={() =>
-                          confirmDecision.action === "approve"
-                            ? void executeApprove(
-                                payment.id,
-                                payment.invoiceId,
-                                payment.amountUsdc,
-                              )
-                            : void executeReject(
-                                payment.id,
-                                payment.invoiceId,
-                                payment.amountUsdc,
-                                activeReason,
-                              )
-                        }
-                        className={`min-h-[48px] rounded-[8px] px-4 py-3 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
-                          confirmDecision.action === "approve"
-                            ? "bg-[#55E9AB] text-[#0B0A10] hover:bg-[#6ef0b8]"
-                            : "bg-[#FF5C6C] text-[#0B0A10] hover:bg-[#FF7482]"
-                        }`}
-                      >
-                        {isSigningThis
-                          ? "Firmando en Phantom…"
-                          : confirmDecision.action === "approve"
-                            ? `Confirmar y firmar (${formatUsdc(payment.amountUsdc)})`
-                            : "Confirmar rechazo"}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="mt-5 grid grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      disabled={!canSignOnchain || isSubmittingTx}
-                      title={
-                        !canSignOnchain
-                          ? "Conecta Phantom vía Pollar para rechazar este pago"
-                          : undefined
-                      }
-                      aria-label={`Rechazar factura ${payment.invoiceId} de ${payment.vendorName} por ${formatUsdc(payment.amountUsdc)}`}
-                      onClick={() =>
-                        setConfirmDecision({
-                          action: "reject",
-                          id: payment.id,
-                          invoiceId: payment.invoiceId,
-                          vendorName: payment.vendorName,
-                          amountUsdc: payment.amountUsdc,
-                          reason: activeReason,
-                        })
-                      }
-                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[8px] border border-[#FF5C6C]/50 bg-[#FF5C6C]/18 px-4 py-3 text-sm font-semibold text-[#FF8A95] transition-all hover:bg-[#FF5C6C] hover:text-[#0B0A10] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
+                    <svg
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      className="h-4 w-4 shrink-0"
+                      aria-hidden="true"
                     >
-                      <svg
-                        viewBox="0 0 16 16"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        className="h-4 w-4 shrink-0"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d="M4.5 4.5l7 7M11.5 4.5l-7 7"
-                          strokeLinecap="round"
-                        />
-                      </svg>
-                      <span>{isSigningThis ? "Firmando…" : "Rechazar"}</span>
-                    </button>
+                      <path
+                        d="M4.5 4.5l7 7M11.5 4.5l-7 7"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                    <span>{isSigningThis ? "Firmando…" : "Rechazar"}</span>
+                  </button>
 
-                    <button
-                      type="button"
-                      disabled={!canSignOnchain || isSubmittingTx}
-                      title={
-                        !canSignOnchain
-                          ? "Conecta Phantom vía Pollar para aprobar este pago"
-                          : undefined
-                      }
-                      aria-label={`Aprobar factura ${payment.invoiceId} de ${payment.vendorName} por ${formatUsdc(payment.amountUsdc)}`}
-                      onClick={() =>
-                        setConfirmDecision({
-                          action: "approve",
-                          id: payment.id,
-                          invoiceId: payment.invoiceId,
-                          vendorName: payment.vendorName,
-                          amountUsdc: payment.amountUsdc,
-                        })
-                      }
-                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[8px] bg-[#55E9AB] px-4 py-3 text-sm font-semibold text-[#0B0A10] shadow-[0_0_24px_rgba(85,233,171,0.25)] transition-all hover:bg-[#6ef0b8] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
+                  <button
+                    type="button"
+                    disabled={isBtnDisabled}
+                    aria-label={`Aprobar factura ${payment.invoiceId} de ${payment.vendorName} por ${formatUsdc(payment.amountUsdc)}`}
+                    onClick={(e) => {
+                      lastTriggerRef.current = e.currentTarget;
+                      setConfirmDecision({
+                        action: "approve",
+                        id: payment.id,
+                        invoiceId: payment.invoiceId,
+                        vendorName: payment.vendorName,
+                        amountUsdc: payment.amountUsdc,
+                      });
+                    }}
+                    className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[8px] border px-4 py-3 text-sm font-semibold transition-all ${
+                      isBtnDisabled
+                        ? "cursor-not-allowed border-white/10 bg-white/[0.04] text-white/40 opacity-50 grayscale"
+                        : "border-[#55E9AB] bg-[#55E9AB] text-[#0B0A10] shadow-[0_0_24px_rgba(85,233,171,0.25)] hover:bg-[#6ef0b8] active:scale-[0.99]"
+                    }`}
+                  >
+                    <svg
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      className="h-4 w-4 shrink-0"
+                      aria-hidden="true"
                     >
-                      <svg
-                        viewBox="0 0 16 16"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.2"
-                        className="h-4 w-4 shrink-0"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d="M3.5 8.5L6.5 11.5L12.5 4.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                      <span>{isSigningThis ? "Firmando…" : "Aprobar"}</span>
-                    </button>
-                  </div>
-                )}
+                      <path
+                        d="M3.5 8.5L6.5 11.5L12.5 4.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    <span>{isSigningThis ? "Firmando…" : "Aprobar"}</span>
+                  </button>
+                </div>
+
+                {/* Visible inline reason below buttons for touch devices */}
+                <p className="mt-2.5 text-center text-xs text-white/70">
+                  {requiresWalletForAction ? (
+                    <span className="font-medium text-[#FFD085]">
+                      Conecta Phantom arriba para habilitar la firma on-chain de este pago.
+                    </span>
+                  ) : isSimulatedMode ? (
+                    <span>
+                      Modo Demo activo: al pulsar <strong>Aprobar</strong> o{" "}
+                      <strong>Rechazar</strong> se abrirá la confirmación{" "}
+                      <span className="font-mono text-[#55E9AB]">Simulado</span>.
+                    </span>
+                  ) : (
+                    <span>
+                      Al pulsar se solicitará confirmación antes de firmar con Phantom.
+                    </span>
+                  )}
+                </p>
               </article>
             );
           })}
         </section>
       )}
+
+      {/* Confirmation AlertDialog with Focus Trap & Escape return focus */}
+      {confirmDecision ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 backdrop-blur-md sm:items-center"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="approve-modal-title"
+          aria-describedby="approve-modal-desc"
+        >
+          <div
+            className={`w-full max-w-md rounded-2xl border bg-[#121212] p-6 shadow-2xl ${
+              confirmDecision.action === "approve"
+                ? "border-[#55E9AB]/45"
+                : "border-[#FF5C6C]/45"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="font-mono text-[11px] tracking-wider text-white/70 uppercase">
+                  Confirmación CFO · {confirmDecision.invoiceId}
+                </p>
+                <h3
+                  id="approve-modal-title"
+                  className="mt-0.5 text-lg font-medium tracking-[-0.02em] text-white"
+                >
+                  {confirmDecision.action === "approve"
+                    ? `¿Aprobar pago de ${formatUsdc(confirmDecision.amountUsdc)}?`
+                    : `¿Rechazar factura ${confirmDecision.invoiceId}?`}
+                </h3>
+              </div>
+              {isSimulatedMode ? (
+                <span className="rounded-full border border-[#55E9AB]/40 bg-[#55E9AB]/12 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#55E9AB]">
+                  Simulado
+                </span>
+              ) : null}
+            </div>
+
+            <p
+              id="approve-modal-desc"
+              className="mt-3 text-sm leading-relaxed text-white/75"
+            >
+              {confirmDecision.action === "approve"
+                ? `Se liberarán ${formatUsdc(confirmDecision.amountUsdc)} desde el vault USDC hacia ${confirmDecision.vendorName}.`
+                : `La factura de ${confirmDecision.vendorName} quedará marcada como Rechazada con motivo "${getRejectReasonLabel(confirmDecision.reason ?? "RejectedByApprover")}".`}
+            </p>
+
+            <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+              <button
+                ref={cancelModalBtnRef}
+                type="button"
+                disabled={isSubmittingTx}
+                onClick={closeConfirmDialog}
+                className="btn-glass min-h-[48px] px-4 py-2.5 text-sm font-medium"
+              >
+                Cancelar
+              </button>
+              <button
+                ref={confirmModalBtnRef}
+                type="button"
+                disabled={requiresWalletForAction || isSubmittingTx}
+                onClick={() =>
+                  confirmDecision.action === "approve"
+                    ? void executeApprove(
+                        confirmDecision.id,
+                        confirmDecision.invoiceId,
+                        confirmDecision.amountUsdc,
+                      )
+                    : void executeReject(
+                        confirmDecision.id,
+                        confirmDecision.invoiceId,
+                        confirmDecision.amountUsdc,
+                        confirmDecision.reason,
+                      )
+                }
+                className={`min-h-[48px] rounded-[8px] px-5 py-2.5 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
+                  confirmDecision.action === "approve"
+                    ? "bg-[#55E9AB] text-[#0B0A10] hover:bg-[#6ef0b8]"
+                    : "bg-[#FF5C6C] text-[#0B0A10] hover:bg-[#FF7482]"
+                }`}
+              >
+                {isSubmittingTx
+                  ? "Firmando en Phantom…"
+                  : confirmDecision.action === "approve"
+                    ? isSimulatedMode
+                      ? `Confirmar aprobación (Simulado)`
+                      : `Confirmar y firmar (${formatUsdc(confirmDecision.amountUsdc)})`
+                    : isSimulatedMode
+                      ? "Confirmar rechazo (Simulado)"
+                      : "Confirmar rechazo"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Recent Resolved History */}
       {resolvedPayments.length > 0 ? (

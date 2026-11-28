@@ -7,7 +7,7 @@ function shorten(address: string): string {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
 }
 
-function PollarWalletButton() {
+function PollarWalletButton({ label = "Conectar Phantom" }: { label?: string }) {
   const { wallet, wallets, isAuthenticated, openLoginModal, logout } =
     usePollar();
 
@@ -22,12 +22,12 @@ function PollarWalletButton() {
       <button
         type="button"
         onClick={logout}
-        className="btn-glass inline-flex min-h-9 items-center gap-2 px-3 py-1.5 text-xs font-medium text-white"
+        className="btn-glass inline-flex min-h-[44px] shrink-0 items-center gap-2 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-white sm:min-h-9"
         aria-label={`Wallet conectada ${addr}. Pulsa para cerrar sesión`}
         title="Cerrar sesión de wallet"
       >
         <span
-          className={`h-2 w-2 rounded-full ${
+          className={`h-2 w-2 shrink-0 rounded-full ${
             isExternal ? "bg-[#55E9AB]" : "bg-[#9945FF]"
           }`}
           aria-hidden="true"
@@ -43,11 +43,11 @@ function PollarWalletButton() {
       type="button"
       onClick={openLoginModal}
       aria-label="Conectar wallet Phantom mediante Pollar SIWS"
-      className="btn-pill-white inline-flex min-h-9 shrink-0 items-center gap-2 py-1.5 pr-1.5 pl-3 text-xs font-semibold whitespace-nowrap sm:pl-3.5"
+      className="btn-pill-white inline-flex min-h-[44px] shrink-0 items-center gap-2 py-1.5 pr-1.5 pl-3 text-xs font-semibold whitespace-nowrap sm:min-h-9 sm:pl-3.5"
     >
-      <span>Phantom</span>
+      <span>{label}</span>
       <span
-        className="flex h-6 w-6 items-center justify-center rounded-full bg-[#0B0A10] text-white"
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#0B0A10] text-white"
         aria-hidden="true"
       >
         <svg
@@ -68,17 +68,48 @@ function PollarWalletButton() {
   );
 }
 
-export function WalletButton() {
+export function WalletButton({ label }: { label?: string }) {
   if (!POLLAR_ENABLED) {
     return (
       <span
-        className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-[8px] border border-white/15 bg-white/[0.06] px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-white/85 sm:px-3"
-        title="Modo demostración local sin llave Pollar"
+        className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[8px] border border-white/15 bg-white/[0.06] px-2 py-1.5 text-xs font-medium whitespace-nowrap text-white/85 sm:min-h-9 sm:px-3"
+        title="Modo demostración local activo"
       >
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#55E9AB]" aria-hidden="true" />
-        <span>Modo Demo</span>
+        <span
+          className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#55E9AB]"
+          aria-hidden="true"
+        />
+        <span className="sm:hidden">Demo</span>
+        <span className="hidden sm:inline">Modo Demo</span>
       </span>
     );
   }
-  return <PollarWalletButton />;
+  return <PollarWalletButton label={label} />;
+}
+
+export function ConnectPhantomCta({
+  label = "Conectar Phantom",
+  onDemoAction,
+}: {
+  label?: string;
+  onDemoAction?: () => void;
+}) {
+  if (!POLLAR_ENABLED) {
+    return (
+      <button
+        type="button"
+        onClick={onDemoAction}
+        className="btn-pill-white inline-flex min-h-[44px] shrink-0 items-center gap-2 py-1.5 pr-2 pl-3.5 text-xs font-semibold whitespace-nowrap"
+      >
+        <span>{label}</span>
+        <span
+          className="rounded-full bg-[#0B0A10] px-2 py-0.5 font-mono text-[10px] font-bold text-[#55E9AB]"
+          aria-hidden="true"
+        >
+          Simulado
+        </span>
+      </button>
+    );
+  }
+  return <PollarWalletButton label={label} />;
 }

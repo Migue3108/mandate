@@ -73,7 +73,7 @@ export default function VideoCierrePage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-[8px] border border-white/15 bg-white/[0.06] px-3 py-1.5 font-mono text-xs font-medium text-white">
+            <span className="inline-flex min-h-[44px] items-center rounded-[8px] border border-white/15 bg-white/[0.06] px-3.5 py-2 font-mono text-xs font-medium text-white">
               Pollar SDK v0.12 · MCP Gateway
             </span>
           </div>

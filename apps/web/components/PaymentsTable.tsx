@@ -137,7 +137,7 @@ export function PaymentsTable() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setFilter(option.value)}
-                className={`inline-flex min-h-9 items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-xs font-medium transition-all ${
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border px-3 py-2 text-xs font-medium transition-all sm:min-h-9 sm:py-1.5 ${
                   active
                     ? "border-[#55E9AB]/50 bg-white/[0.12] text-white shadow-[0_0_16px_rgba(85,233,171,0.18)]"
                     : "border-white/15 bg-white/[0.04] text-white/75 hover:border-white/25 hover:bg-white/[0.08] hover:text-white"
@@ -273,7 +273,7 @@ export function PaymentsTable() {
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label={`Ver ${payment.invoiceId} en Solana Explorer`}
-                      className="btn-glass inline-flex min-h-8 shrink-0 items-center gap-1 px-2.5 py-1 text-xs font-medium"
+                      className="btn-glass inline-flex min-h-[44px] shrink-0 items-center gap-1 px-3 py-2 text-xs font-medium"
                     >
                       <span>Explorer</span>
                       <span aria-hidden="true">↗</span>

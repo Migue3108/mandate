@@ -9,6 +9,7 @@ export type RejectReason =
   | "InsufficientBudget"
   | "InsufficientFunds"
   | "RejectedByApprover"
+  | "DuplicateInvoice"
   | "None";
 
 export type KillSwitchScope = "company" | "department" | "agent";

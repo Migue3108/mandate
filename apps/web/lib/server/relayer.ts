@@ -369,9 +369,12 @@ export async function submitPaymentTx(txBase64: string): Promise<SubmitResult> {
   }
 
   const requestPda = paymentIx.keys[7].pubkey;
-  const record = (await (program.account as any).paymentRequest.fetch(requestPda)) as {
-    status: unknown;
-    reason: unknown;
-  };
+  const accountsNs = program.account as Record<
+    string,
+    {
+      fetch: (pk: PublicKey) => Promise<{ status: unknown; reason: unknown }>;
+    }
+  >;
+  const record = await accountsNs.paymentRequest.fetch(requestPda);
   return { signature, status: pascal(record.status), reason: pascal(record.reason) };
 }
