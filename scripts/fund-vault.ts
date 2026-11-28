@@ -4,6 +4,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { loadDotEnv, loadKeypair, resolveKeypairPath } from "./seed";
+import { assertSameAddress } from "./lib/security";
 
 const DEFAULT_RPC_URL = "https://api.devnet.solana.com";
 const USDC_DECIMALS = 6;
@@ -17,7 +18,23 @@ interface SeedOutputFile {
   rpcUrl?: string;
   usdcMint: string;
   admin: string;
+  company: string;
   vault: string;
+}
+
+function resolveProgramId(): PublicKey {
+  const fromEnv =
+    process.env.MANDATE_PROGRAM_ID?.trim() ||
+    process.env.NEXT_PUBLIC_MANDATE_PROGRAM_ID?.trim();
+  if (fromEnv) return new PublicKey(fromEnv);
+  const idlPath = path.join(ROOT_DIR, "packages", "sdk", "src", "mandate.json");
+  const idl = JSON.parse(fs.readFileSync(idlPath, "utf8")) as {
+    address?: string;
+    metadata?: { address?: string };
+  };
+  const address = idl.address ?? idl.metadata?.address;
+  if (!address) throw new Error("No se pudo resolver el Program ID (MANDATE_PROGRAM_ID).");
+  return new PublicKey(address);
 }
 
 export function parseUsdcBaseUnits(rawAmount: string): bigint {
@@ -62,8 +79,8 @@ async function main(): Promise<void> {
   const rawArg = process.argv[2]?.trim() || DEFAULT_AMOUNT_USDC;
   const amountBaseUnits = parseUsdcBaseUnits(rawArg);
 
-  const rpcUrl =
-    process.env.SOLANA_RPC_URL?.trim() || seedData.rpcUrl || DEFAULT_RPC_URL;
+  const seedRpc = seedData.rpcUrl?.includes("<redacted>") ? undefined : seedData.rpcUrl;
+  const rpcUrl = process.env.SOLANA_RPC_URL?.trim() || seedRpc || DEFAULT_RPC_URL;
   const usdcMint = new PublicKey(
     process.env.USDC_MINT?.trim() || seedData.usdcMint
   );
@@ -74,6 +91,20 @@ async function main(): Promise<void> {
     process.env.ANCHOR_WALLET?.trim() ||
     path.join(os.homedir(), ".config", "solana", "id.json");
   const adminKeypair = loadKeypair(resolveKeypairPath(adminKeypairEnv));
+
+  // S-04: never trust seed-output.json for the destination; re-derive it.
+  assertSameAddress("usdcMint", usdcMint.toBase58(), seedData.usdcMint);
+  assertSameAddress("admin", adminKeypair.publicKey.toBase58(), seedData.admin);
+  const expectedCompany = PublicKey.findProgramAddressSync(
+    [Buffer.from("company"), adminKeypair.publicKey.toBuffer()],
+    resolveProgramId()
+  )[0];
+  assertSameAddress("company", expectedCompany.toBase58(), seedData.company);
+  assertSameAddress(
+    "vault",
+    getAssociatedTokenAddressSync(usdcMint, expectedCompany, true).toBase58(),
+    vaultAta.toBase58()
+  );
 
   const adminAta = getAssociatedTokenAddressSync(
     usdcMint,
@@ -118,7 +149,7 @@ async function main(): Promise<void> {
   console.log(`Signature: ${signature}`);
   console.log(
     `Admin ATA (${adminAta.toBase58()}): ${formatBaseUnitsAsUsdc(
-      vaultBalanceBefore >= 0n ? adminBalanceBefore : 0n
+      adminBalanceBefore
     )} -> ${formatBaseUnitsAsUsdc(BigInt(adminAfter.value.amount))} USDC`
   );
   console.log(

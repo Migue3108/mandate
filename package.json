@@ -6,7 +6,8 @@
     "anchor:build": "anchor build",
     "anchor:test": "anchor test",
     "seed": "ts-node scripts/seed.ts",
-    "fund-vault": "ts-node scripts/fund-vault.ts"
+    "fund-vault": "ts-node scripts/fund-vault.ts",
+    "test:security": "node --test scripts/lib/security.test.mjs apps/web/lib/server/snapshot-cache.test.mjs"
   },
   "devDependencies": {
     "@coral-xyz/anchor": "^0.31.1",

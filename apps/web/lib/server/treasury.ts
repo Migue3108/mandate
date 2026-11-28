@@ -22,21 +22,20 @@ import {
   requireExpectedCompanyPda,
   requireProgram,
 } from "./relayer";
+import { createSnapshotCache } from "./snapshot-cache";
 
 const USDC_DECIMALS = 6;
 const USDC_DIVISOR = 10 ** USDC_DECIMALS;
 const TREASURY_CACHE_TTL_MS = 3000;
 
-interface TreasuryCacheEntry {
-  snapshot: TreasurySnapshot;
-  expiresAt: number;
-}
-
-let treasurySnapshotCache: TreasuryCacheEntry | null = null;
-let treasuryInflightPromise: Promise<TreasurySnapshot> | null = null;
+// S-03: generation-guarded cache; an invalidate during an inflight load drops that load.
+const treasuryCache = createSnapshotCache<TreasurySnapshot>(
+  TREASURY_CACHE_TTL_MS,
+  () => loadOnchainTreasuryUncached(),
+);
 
 export function invalidateTreasuryCache(): void {
-  treasurySnapshotCache = null;
+  treasuryCache.invalidate();
 }
 
 function toUsdc(raw: unknown): number {
@@ -142,29 +141,8 @@ interface MemcmpFilter {
  * falling back to `companies[0]`, and filters child accounts on-chain via `memcmp`.
  * Uses a 3-second in-memory snapshot cache to avoid burst `getProgramAccounts` RPC calls.
  */
-export async function fetchOnchainTreasury(): Promise<TreasurySnapshot> {
-  const now = Date.now();
-  if (treasurySnapshotCache && now < treasurySnapshotCache.expiresAt) {
-    return treasurySnapshotCache.snapshot;
-  }
-  if (treasuryInflightPromise) {
-    return treasuryInflightPromise;
-  }
-
-  treasuryInflightPromise = (async () => {
-    try {
-      const snapshot = await loadOnchainTreasuryUncached();
-      treasurySnapshotCache = {
-        snapshot,
-        expiresAt: Date.now() + TREASURY_CACHE_TTL_MS,
-      };
-      return snapshot;
-    } finally {
-      treasuryInflightPromise = null;
-    }
-  })();
-
-  return treasuryInflightPromise;
+export function fetchOnchainTreasury(): Promise<TreasurySnapshot> {
+  return treasuryCache.get();
 }
 
 async function loadOnchainTreasuryUncached(): Promise<TreasurySnapshot> {

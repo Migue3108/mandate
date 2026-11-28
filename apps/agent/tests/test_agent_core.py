@@ -185,7 +185,7 @@ class RelayerClientTests(unittest.TestCase):
 
         client = httpx.Client(transport=httpx.MockTransport(handler))
         relayer = RelayerClient(
-            base_url="http://relayer.local",
+            base_url="https://relayer.local",
             shared_secret="test_shared_secret",
             http_client=client,
         )

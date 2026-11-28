@@ -231,10 +231,21 @@ def run_invoice_agent(
         tool_calls.append({"tool": "check_balance", "args": {}, "result": result})
         return result
 
+    # S-01: one submission per run. LLM retries (503/429 fallback re-run the whole
+    # conversation) or repeated tool calls must never send a second transaction.
+    attempts: dict[str, dict[str, Any]] = {}
+
     def pay_invoice(invoice_id: str, vendor: str, amount: float) -> dict[str, Any]:
         """Construye la tx en el relayer, verifica sus instrucciones (F-04), la firma y la envía."""
         nonlocal last_payment_result
+        if str(invoice_id) != normalized["invoice_id"]:
+            raise ValueError("invoice_id no coincide con la factura en proceso.")
         amount_dec = parse_usdc_amount(amount)
+        prior = attempts.get(normalized["invoice_id"])
+        if prior is not None:
+            if prior["request"] == (str(vendor), amount_dec) and prior["result"] is not None:
+                return prior["result"]
+            raise RuntimeError("El pago de esta factura ya fue intentado; no se reenvía.")
         unsigned_tx_b64 = relayer.build_payment(
             agent=agent_pubkey,
             invoice_id=invoice_id,
@@ -247,7 +258,11 @@ def run_invoice_agent(
             expected_invoice_id=invoice_id,
             expected_amount=amount_dec,
         )
+        # Marked BEFORE sending: if submit raises (unknown outcome) it is never retried blindly.
+        attempt: dict[str, Any] = {"request": (str(vendor), amount_dec), "result": None}
+        attempts[normalized["invoice_id"]] = attempt
         submit_result = relayer.submit_payment(signed_tx_b64)
+        attempt["result"] = submit_result
         last_payment_result = submit_result
         tool_calls.append(
             {
