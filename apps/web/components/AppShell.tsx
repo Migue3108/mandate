@@ -275,7 +275,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span>{isOnchain ? "Refrescar" : "Reiniciar demo"}</span>
             </button>
 
-            <WalletButton label="Phantom" />
+            <WalletButton label="Conectar wallet" />
 
             <button
               type="button"

@@ -1,7 +1,6 @@
 "use client";
 
 import { usePollar } from "@pollar/react";
-import { Connection } from "@solana/web3.js";
 import {
   createContext,
   useCallback,
@@ -15,6 +14,7 @@ import {
 import { POLLAR_ENABLED } from "@/components/PollarShell";
 import { INITIAL_COMPANY_STATE, INITIAL_PAYMENTS } from "@/lib/mock";
 import {
+  getExplorerClusterQuery,
   resolveSolanaNetwork,
   type SolanaNetworkInfo,
 } from "@/lib/solana";
@@ -26,15 +26,22 @@ import type {
 } from "@/lib/types";
 
 const AUTO_REFRESH_INTERVAL_MS = 5000;
+const DEFAULT_ONCHAIN_APPROVER = "2rueEvrt8G5efL3rgU9Q448vzuzGRH5j3FSdSToCgU15";
+
+export type WalletRole = "disconnected" | "cfo" | "readonly";
 
 interface PollarCfoBridge {
-  solanaAddress: string | null;
+  isAuthenticated: boolean;
+  connectedAddress: string | null;
+  walletCustody: "external" | "internal" | "smart" | null;
   canSignSolana: boolean;
   signSolanaTransaction: ((base64: string) => Promise<string>) | null;
 }
 
 const DEFAULT_BRIDGE: PollarCfoBridge = {
-  solanaAddress: null,
+  isAuthenticated: false,
+  connectedAddress: null,
+  walletCustody: null,
   canSignSolana: false,
   signSolanaTransaction: null,
 };
@@ -50,6 +57,18 @@ function PollarBridgeActive({ children }: { children: ReactNode }) {
     if (wallet && (wallet as { chain?: string }).chain === "SOLANA") return wallet;
     return null;
   }, [wallets, wallet]);
+
+  const connectedAddress = useMemo(() => {
+    if (!isAuthenticated) return null;
+    return solanaWallet?.address ?? wallet?.address ?? null;
+  }, [isAuthenticated, solanaWallet, wallet]);
+
+  const walletCustody = useMemo(() => {
+    if (!isAuthenticated || !solanaWallet) return null;
+    const c = solanaWallet.custody;
+    if (c === "external" || c === "internal" || c === "smart") return c;
+    return null;
+  }, [isAuthenticated, solanaWallet]);
 
   const canSignSolana = Boolean(
     isAuthenticated &&
@@ -68,11 +87,19 @@ function PollarBridgeActive({ children }: { children: ReactNode }) {
 
   const value = useMemo<PollarCfoBridge>(
     () => ({
-      solanaAddress: canSignSolana ? solanaWallet?.address ?? null : null,
+      isAuthenticated,
+      connectedAddress,
+      walletCustody,
       canSignSolana,
       signSolanaTransaction: canSignSolana ? signSolanaTransaction : null,
     }),
-    [canSignSolana, solanaWallet, signSolanaTransaction],
+    [
+      isAuthenticated,
+      connectedAddress,
+      walletCustody,
+      canSignSolana,
+      signSolanaTransaction,
+    ],
   );
 
   return (
@@ -93,9 +120,62 @@ function PollarBridge({ children }: { children: ReactNode }) {
   return <PollarBridgeActive>{children}</PollarBridgeActive>;
 }
 
+export function humanizeCfoTxError(raw: unknown): string {
+  const msg =
+    raw instanceof Error
+      ? raw.message
+      : typeof raw === "string"
+        ? raw
+        : "No se pudo completar la firma en Solana.";
+  const lower = msg.toLowerCase();
+
+  if (
+    lower.includes("reject") ||
+    lower.includes("denied") ||
+    lower.includes("cancel") ||
+    lower.includes("4001") ||
+    lower.includes("user declined")
+  ) {
+    return "Firma cancelada en Phantom. No se realizó ningún cambio on-chain.";
+  }
+
+  if (
+    lower.includes("already") ||
+    lower.includes("ya fue resuelt") ||
+    lower.includes("notpending") ||
+    lower.includes("6009")
+  ) {
+    return "Esta solicitud ya fue resuelta on-chain.";
+  }
+
+  if (
+    lower.includes("blockhash") ||
+    lower.includes("expir")
+  ) {
+    return "La ventana de firma expiró. Vuelve a pulsar para generar una transacción fresca.";
+  }
+
+  if (
+    lower.includes("fetch") ||
+    lower.includes("network") ||
+    lower.includes("failed to fetch") ||
+    lower.includes("conexión") ||
+    lower.includes("timeout")
+  ) {
+    return "Sin conexión con el servidor o Solana devnet. Verifica tu red e inténtalo de nuevo.";
+  }
+
+  if (lower.includes("no coincide con el approver") || lower.includes("solo la wallet del cfo")) {
+    return "Tu wallet conectada está en modo Solo lectura. Conecta la wallet Phantom del CFO autorizador.";
+  }
+
+  return msg;
+}
+
 export interface CfoTxOutcome {
   ok: boolean;
   signature?: string;
+  explorerUrl?: string;
   error?: string;
 }
 
@@ -104,8 +184,14 @@ interface TreasuryContextValue {
   payments: PaymentRecord[];
   pendingCount: number;
   isOnchain: boolean;
+  isDemoMode: boolean;
+  setDemoMode: (enabled: boolean) => void;
   isLoadingTreasury: boolean;
   isSubmittingTx: boolean;
+  onchainApprover: string;
+  connectedAddress: string | null;
+  walletRole: WalletRole;
+  isCfo: boolean;
   cfoAddress: string | null;
   canSignOnchain: boolean;
   solanaNetwork: SolanaNetworkInfo;
@@ -137,23 +223,6 @@ function cloneInitialPayments(): PaymentRecord[] {
   return INITIAL_PAYMENTS.map((payment) => ({ ...payment }));
 }
 
-function base64ToUint8Array(b64: string): Uint8Array {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) {
-    bytes[i] = bin.charCodeAt(i);
-  }
-  return bytes;
-}
-
-function getClientConnection(rpcUrl?: string): Connection {
-  const url =
-    rpcUrl ??
-    process.env.NEXT_PUBLIC_SOLANA_RPC ??
-    "https://api.devnet.solana.com";
-  return new Connection(url, "confirmed");
-}
-
 function TreasuryStateManager({
   children,
   rpcUrl,
@@ -161,19 +230,28 @@ function TreasuryStateManager({
   children: ReactNode;
   rpcUrl?: string;
 }) {
-  const { solanaAddress, canSignSolana, signSolanaTransaction } =
+  const { connectedAddress, canSignSolana, signSolanaTransaction } =
     useContext(PollarBridgeContext);
 
   const solanaNetwork = useMemo(() => resolveSolanaNetwork(rpcUrl), [rpcUrl]);
+
+  // Live mode by default whenever NEXT_PUBLIC_POLLAR_API_KEY is present;
+  // Demo mode only when explicitly toggled by the user (or if Pollar API key is absent).
+  const [isDemoMode, setIsDemoModeState] = useState<boolean>(!POLLAR_ENABLED);
 
   const [companyState, setCompanyState] =
     useState<CompanyControlState>(cloneInitialCompany);
   const [payments, setPayments] =
     useState<PaymentRecord[]>(cloneInitialPayments);
   const [companyPda, setCompanyPda] = useState<string | null>(null);
-  const [isOnchain, setIsOnchain] = useState(false);
-  const [isLoadingTreasury, setIsLoadingTreasury] = useState(false);
-  const [isSubmittingTx, setIsSubmittingTx] = useState(false);
+  const [onchainApprover, setOnchainApprover] = useState<string>(
+    DEFAULT_ONCHAIN_APPROVER,
+  );
+  const [hasLoadedOnchain, setHasLoadedOnchain] = useState<boolean>(false);
+  const [isLoadingTreasury, setIsLoadingTreasury] = useState<boolean>(
+    POLLAR_ENABLED,
+  );
+  const [isSubmittingTx, setIsSubmittingTx] = useState<boolean>(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 
   const isFetchingRef = useRef(false);
@@ -191,16 +269,12 @@ function TreasuryStateManager({
     }
     try {
       const res = await fetch("/api/treasury", { cache: "no-store" });
-      if (res.status === 503) {
-        setIsOnchain(false);
-        return;
-      }
       if (!res.ok) {
-        setIsOnchain(false);
         return;
       }
       const data = (await res.json()) as {
         company?: string;
+        approver?: string;
         companyState?: CompanyControlState;
         payments?: PaymentRecord[];
       };
@@ -208,11 +282,14 @@ function TreasuryStateManager({
         setCompanyState(data.companyState);
         setPayments(data.payments);
         setCompanyPda(data.company ?? null);
-        setIsOnchain(true);
+        if (data.approver) {
+          setOnchainApprover(data.approver);
+        }
+        setHasLoadedOnchain(true);
         setLastUpdatedAt(new Date());
       }
     } catch {
-      setIsOnchain(false);
+      // Keep last known snapshot on transient network hiccup
     } finally {
       isFetchingRef.current = false;
       if (!silent) {
@@ -225,15 +302,36 @@ function TreasuryStateManager({
     await fetchTreasury(false);
   }, [fetchTreasury]);
 
+  const setDemoMode = useCallback(
+    (enabled: boolean) => {
+      setIsDemoModeState(enabled);
+      if (enabled) {
+        setCompanyState(cloneInitialCompany());
+        setPayments(cloneInitialPayments());
+      } else {
+        void fetchTreasury(false);
+      }
+    },
+    [fetchTreasury],
+  );
+
   useEffect(() => {
+    if (isDemoMode) return;
+
     const initialTimer = window.setTimeout(() => {
-      if (typeof document === "undefined" || document.visibilityState !== "hidden") {
-        void fetchTreasury(true);
+      if (
+        typeof document === "undefined" ||
+        document.visibilityState !== "hidden"
+      ) {
+        void fetchTreasury(!hasLoadedOnchain ? false : true);
       }
     }, 0);
 
     const intervalId = window.setInterval(() => {
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden"
+      ) {
         return;
       }
       if (!isSubmittingRef.current) {
@@ -253,64 +351,113 @@ function TreasuryStateManager({
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [fetchTreasury]);
+  }, [isDemoMode, hasLoadedOnchain, fetchTreasury]);
+
+  const isOnchain = !isDemoMode;
+
+  const isCfo = Boolean(
+    connectedAddress &&
+      onchainApprover &&
+      connectedAddress === onchainApprover &&
+      canSignSolana,
+  );
+
+  const walletRole: WalletRole = useMemo(() => {
+    if (!connectedAddress) return "disconnected";
+    if (connectedAddress === onchainApprover && canSignSolana) return "cfo";
+    return "readonly";
+  }, [connectedAddress, onchainApprover, canSignSolana]);
+
+  // Actions on-chain are enabled ONLY when connected as the actual CFO (company.approver) in live mode.
+  const canSignOnchain = Boolean(isOnchain && isCfo && signSolanaTransaction);
+
+  const buildExplorerTxUrl = useCallback(
+    (signature: string) =>
+      `https://explorer.solana.com/tx/${signature}${getExplorerClusterQuery(solanaNetwork.rpcUrl)}`,
+    [solanaNetwork.rpcUrl],
+  );
 
   const executeCfoTx = useCallback(
     async (payload: Record<string, unknown>): Promise<CfoTxOutcome> => {
-      if (!canSignSolana || !solanaAddress || !signSolanaTransaction) {
+      if (!connectedAddress) {
         return {
           ok: false,
           error:
             "Conecta tu wallet Phantom vía Pollar para firmar transacciones del CFO.",
         };
       }
+      if (!isCfo || !canSignSolana || !signSolanaTransaction) {
+        return {
+          ok: false,
+          error: `Modo Solo lectura: solo la wallet CFO autorizada (${onchainApprover.slice(0, 4)}…${onchainApprover.slice(-4)}) puede firmar esta acción.`,
+        };
+      }
       setIsSubmittingTx(true);
       try {
-        const res = await fetch("/api/cfo/build", {
+        // 1. Build gasless transaction on server with feePayer = relayer
+        const buildRes = await fetch("/api/cfo/build", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...payload, approver: solanaAddress }),
+          body: JSON.stringify({ ...payload, approver: connectedAddress }),
         });
-        const data = (await res.json()) as { tx?: string; error?: string };
-        if (!res.ok || !data.tx) {
+        const buildData = (await buildRes.json()) as {
+          tx?: string;
+          error?: string;
+        };
+        if (!buildRes.ok || !buildData.tx) {
           return {
             ok: false,
-            error: data.error ?? "No se pudo construir la transacción.",
+            error: humanizeCfoTxError(
+              buildData.error ?? "No se pudo construir la transacción.",
+            ),
           };
         }
 
-        const signedBase64 = await signSolanaTransaction(data.tx);
-        const connection = getClientConnection(solanaNetwork.rpcUrl);
-        const rawTx = base64ToUint8Array(signedBase64);
-        const signature = await connection.sendRawTransaction(rawTx, {
-          skipPreflight: false,
+        // 2. CFO partially signs with Phantom via Pollar (0 SOL needed in CFO wallet)
+        const signedBase64 = await signSolanaTransaction(buildData.tx);
+
+        // 3. Submit partially-signed tx to relayer endpoint (/api/cfo/submit) for validation, feePayer co-sign & confirmation
+        const submitRes = await fetch("/api/cfo/submit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tx: signedBase64 }),
         });
-        const latest = await connection.getLatestBlockhash("confirmed");
-        await connection.confirmTransaction(
-          { signature, ...latest },
-          "confirmed",
-        );
+        const submitData = (await submitRes.json()) as {
+          signature?: string;
+          error?: string;
+        };
+        if (!submitRes.ok || !submitData.signature) {
+          return {
+            ok: false,
+            error: humanizeCfoTxError(
+              submitData.error ?? "El relayer rechazó o no pudo confirmar la transacción.",
+            ),
+          };
+        }
 
         await refreshTreasury();
-        return { ok: true, signature };
+        return {
+          ok: true,
+          signature: submitData.signature,
+          explorerUrl: buildExplorerTxUrl(submitData.signature),
+        };
       } catch (err) {
         return {
           ok: false,
-          error:
-            err instanceof Error
-              ? err.message
-              : "Error al firmar o enviar la transacción.",
+          error: humanizeCfoTxError(err),
         };
       } finally {
         setIsSubmittingTx(false);
       }
     },
     [
+      connectedAddress,
+      isCfo,
       canSignSolana,
-      solanaAddress,
       signSolanaTransaction,
+      onchainApprover,
       refreshTreasury,
-      solanaNetwork.rpcUrl,
+      buildExplorerTxUrl,
     ],
   );
 
@@ -366,9 +513,9 @@ function TreasuryStateManager({
         }
         return prev;
       });
-      return { ok: true, signature: canSignSolana ? undefined : "SIMULATED_DEMO" };
+      return { ok: true, signature: "SIMULATED_DEMO" };
     },
-    [companyState, companyPda, isOnchain, canSignSolana, executeCfoTx],
+    [companyState, companyPda, isOnchain, executeCfoTx],
   );
 
   const approvePayment = useCallback(
@@ -377,7 +524,10 @@ function TreasuryStateManager({
         (item) => item.id === paymentId && item.status === "PendingApproval",
       );
       if (!target) {
-        return { ok: false, error: "Pago no encontrado o ya resuelto." };
+        return {
+          ok: false,
+          error: "Esta solicitud de pago ya fue resuelta on-chain.",
+        };
       }
 
       if (isOnchain) {
@@ -416,9 +566,9 @@ function TreasuryStateManager({
             : dept,
         ),
       }));
-      return { ok: true, signature: canSignSolana ? undefined : "SIMULATED_DEMO" };
+      return { ok: true, signature: "SIMULATED_DEMO" };
     },
-    [payments, isOnchain, canSignSolana, executeCfoTx],
+    [payments, isOnchain, executeCfoTx],
   );
 
   const rejectPayment = useCallback(
@@ -426,6 +576,16 @@ function TreasuryStateManager({
       paymentId: string,
       reason?: RejectReason,
     ): Promise<CfoTxOutcome> => {
+      const target = payments.find(
+        (item) => item.id === paymentId && item.status === "PendingApproval",
+      );
+      if (!target) {
+        return {
+          ok: false,
+          error: "Esta solicitud de pago ya fue resuelta on-chain.",
+        };
+      }
+
       if (isOnchain) {
         return executeCfoTx({
           action: "reject",
@@ -444,9 +604,9 @@ function TreasuryStateManager({
             : item,
         ),
       );
-      return { ok: true, signature: canSignSolana ? undefined : "SIMULATED_DEMO" };
+      return { ok: true, signature: "SIMULATED_DEMO" };
     },
-    [isOnchain, canSignSolana, executeCfoTx],
+    [payments, isOnchain, executeCfoTx],
   );
 
   const resetMockData = useCallback(() => {
@@ -469,10 +629,16 @@ function TreasuryStateManager({
       payments,
       pendingCount,
       isOnchain,
+      isDemoMode,
+      setDemoMode,
       isLoadingTreasury,
       isSubmittingTx,
-      cfoAddress: solanaAddress,
-      canSignOnchain: canSignSolana,
+      onchainApprover,
+      connectedAddress,
+      walletRole,
+      isCfo,
+      cfoAddress: isCfo ? connectedAddress : null,
+      canSignOnchain,
       solanaNetwork,
       lastUpdatedAt,
       refreshTreasury,
@@ -486,10 +652,15 @@ function TreasuryStateManager({
       payments,
       pendingCount,
       isOnchain,
+      isDemoMode,
+      setDemoMode,
       isLoadingTreasury,
       isSubmittingTx,
-      solanaAddress,
-      canSignSolana,
+      onchainApprover,
+      connectedAddress,
+      walletRole,
+      isCfo,
+      canSignOnchain,
       solanaNetwork,
       lastUpdatedAt,
       refreshTreasury,
