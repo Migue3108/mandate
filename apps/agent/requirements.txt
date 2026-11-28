@@ -1,0 +1,4 @@
+solders
+httpx
+python-dotenv
+google-genai
