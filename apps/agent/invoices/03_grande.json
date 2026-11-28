@@ -1,0 +1,7 @@
+{
+  "invoice_id": "INV-2026-003",
+  "vendor_name": "Hardware Corp",
+  "vendor_wallet": "VENDOR_HARDWARE_WALLET_PLACEHOLDER",
+  "amount_usdc": 800,
+  "description": "Compra de servidores y licencias anuales (monto sobre umbral de aprobación)."
+}

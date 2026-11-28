@@ -1,0 +1,7 @@
+{
+  "invoice_id": "INV-2026-001",
+  "vendor_name": "Cloud Services",
+  "vendor_wallet": "VENDOR_CLOUD_WALLET_PLACEHOLDER",
+  "amount_usdc": 20,
+  "description": "Suscripción mensual de infraestructura en la nube (reenvío duplicado)."
+}
