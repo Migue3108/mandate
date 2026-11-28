@@ -1,6 +1,6 @@
 # Pitch y Guion de Defensa — Mandate
 
-Documento de referencia para el jurado y presentación de **Mandate** (Hackathon Solana / Pollar 2026). Basado en el programa Anchor (`8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi`), probado end-to-end en localnet (deploy a devnet listo, pendiente de fondeo; ver `docs/build/e2e-localnet.md`), el SDK de Pollar v0.12.x y la auditoría de seguridad del proyecto (`docs/security-review.md`).
+Documento de referencia para el jurado y presentación de **Mandate** (Hackathon Solana / Pollar 2026). Basado en el programa Anchor ([`8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi`](https://explorer.solana.com/address/8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi?cluster=devnet)), desplegado en devnet y probado end-to-end en localnet (ver `docs/build/deploy-devnet.md` y `docs/build/e2e-localnet.md`), el SDK de Pollar v0.12.x y la auditoría de seguridad del proyecto (`docs/security-review.md`).
 
 ---
 
@@ -31,7 +31,7 @@ Documento de referencia para el jurado y presentación de **Mandate** (Hackathon
    Los sistemas de agentes suelen confiar en que el prompt *"no pagará de más"*. En Mandate, **el LLM puede ser engañado al 100%** por una factura maliciosa; el programa Anchor en Solana rechaza la transacción en la máquina virtual (`RejectReason::VendorNotAllowed` o `OverPerTxLimit`) sin mover un solo centavo del vault. Además, la transacción no revierte: deja registro on-chain como `Rejected` con su motivo.
 
 3. **Arquitectura completa y verificada de punta a punta:**
-   - Contrato Anchor probado end-to-end en localnet; deploy a devnet listo, pendiente de fondeo (`8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi`), con suite de tests automáticos aprobados.
+   - Contrato Anchor desplegado en devnet ([`8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi`](https://explorer.solana.com/address/8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi?cluster=devnet)) y probado end-to-end en localnet, con suite de tests automáticos aprobados.
    - Panel CFO web en Next.js con autenticación SIWS y Wallet Standard Adapter de Pollar.
    - Relayer seguro que actúa como fee payer e inspecciona transacciones y cuentas ATA antes de firmar.
    - Agente en Python con Gemini y cliente MCP de Pollar en tiempo real.
@@ -69,7 +69,7 @@ Documento de referencia para el jurado y presentación de **Mandate** (Hackathon
 
 ### 4. ¿Qué cosas funcionan hoy en localnet/devnet y qué cosas solo en mainnet? (Transparencia técnica)
 **R:** Con total transparencia:
-- **Probado y funcional:** todo el programa Anchor (vault, políticas, kill switch, aprobación CFO probado end-to-end en localnet; deploy a devnet listo, pendiente de fondeo), relayer Next.js, agente Python con Gemini, MCP de saldos y login SIWS.
+- **Probado y funcional:** todo el programa Anchor (vault, políticas, kill switch, aprobación CFO desplegado en devnet en [`8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi`](https://explorer.solana.com/address/8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi?cluster=devnet) y probado end-to-end en localnet), relayer Next.js, agente Python con Gemini, MCP de saldos y login SIWS.
 - **Solo Mainnet:** las rampas fiat SPEI/MXN de Pollar (en devnet solo se despliega la cotización informativa) y agregadores de swaps/bridge de liquidez.
 
 ### 5. ¿Quién paga los fees de las transacciones en Solana?

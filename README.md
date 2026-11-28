@@ -117,7 +117,7 @@ Para estricta observancia técnica de las capacidades actuales de Pollar en `dev
 
 - **Program ID:** [`8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi`](https://explorer.solana.com/address/8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi?cluster=devnet)
   > [!NOTE]
-  > **Deploy a Devnet:** El despliegue a Solana Devnet se encuentra **pendiente de fondeo del deployer** (`rHq2WKcdMo5oZWC8GLmQZtL1XkwQH26EMgNA5jBrivp`) debido al límite de tasa (*rate limit*) del faucet público de Solana (requiere ~3 SOL para cubrir la renta del binario BPF de 375 KB; ver detalles en [`docs/build/e2e-localnet.md`](docs/build/e2e-localnet.md)). Todo el flujo E2E del programa y las 5 escenas del agente fueron desplegadas y verificadas al 100% en localnet (Docker).
+  > **Deploy a Devnet:** El programa Anchor e IDL on-chain están **desplegados en devnet** ([ver en Solana Explorer](https://explorer.solana.com/address/8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi?cluster=devnet), upgrade authority `rHq2WKcdMo5oZWC8GLmQZtL1XkwQH26EMgNA5jBrivp`, tx `4DtT2V4MEGTYiLEs5KcdJtvZDQVnZd5tt4Q5frvDtMgMYnDnkdSLsP6M8FGRBAnXMDmDZMtKzfAGSEYyhi5bGReD`; ver detalles en [`docs/build/deploy-devnet.md`](docs/build/deploy-devnet.md) y [`docs/build/e2e-localnet.md`](docs/build/e2e-localnet.md)).
 - **Mint USDC Devnet (Circle):** `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`
 
 ### Resultados de Anchor Test (6/6 Passing)
