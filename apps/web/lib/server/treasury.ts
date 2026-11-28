@@ -257,6 +257,7 @@ export async function fetchOnchainTreasury(): Promise<TreasurySnapshot> {
           deptNameByKey.get(deptKey) ?? shortenKey(r.account.department),
         vendorName: `Proveedor ${shortenKey(r.account.vendor)}`,
         vendorWalletMock: shortenKey(r.account.vendor),
+        vendorAddress: r.account.vendor.toBase58(),
         amountUsdc: toUsdc(r.account.amount),
         status,
         reason: reason === "None" ? undefined : reason,

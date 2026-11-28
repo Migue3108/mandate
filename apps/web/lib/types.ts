@@ -45,6 +45,7 @@ export interface PaymentRecord {
   departmentName: string;
   vendorName: string;
   vendorWalletMock: string;
+  vendorAddress?: string;
   amountUsdc: number;
   status: PaymentStatus;
   reason?: RejectReason;
