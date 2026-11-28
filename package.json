@@ -5,7 +5,8 @@
   "scripts": {
     "anchor:build": "anchor build",
     "anchor:test": "anchor test",
-    "seed": "ts-node scripts/seed.ts"
+    "seed": "ts-node scripts/seed.ts",
+    "fund-vault": "ts-node scripts/fund-vault.ts"
   },
   "devDependencies": {
     "@coral-xyz/anchor": "^0.31.1",

@@ -16,20 +16,38 @@ const IDL_PATH = path.join(ROOT_DIR, "packages", "sdk", "src", "mandate.json");
 const KEYS_DIR = path.join(ROOT_DIR, "keys");
 const OUTPUT_PATH = path.join(ROOT_DIR, "scripts", "seed-output.json");
 
-interface DepartmentConfig {
+export type DemoProfileName = "local" | "devnet";
+
+export interface DepartmentConfig {
   name: string;
   budgetUsdc: number;
   periodDays: number;
   agentKeyFile: string;
 }
 
-interface VendorConfig {
+export interface AgentLimitsConfig {
+  maxPerTxUsdc: number;
+  maxPerDayUsdc: number;
+  approvalThresholdUsdc: number;
+  hourStartUtc: number;
+  hourEndUtc: number;
+}
+
+export interface VendorConfig {
   key: string;
   label: string;
   envVar: string;
+  keyFile: string;
 }
 
-const DEPARTMENTS: DepartmentConfig[] = [
+export interface SeedProfile {
+  name: DemoProfileName;
+  departments: DepartmentConfig[];
+  agentLimits: AgentLimitsConfig;
+  vendors: VendorConfig[];
+}
+
+const LOCAL_DEPARTMENTS: DepartmentConfig[] = [
   {
     name: "marketing",
     budgetUsdc: 5_000,
@@ -44,7 +62,22 @@ const DEPARTMENTS: DepartmentConfig[] = [
   },
 ];
 
-const AGENT_LIMITS = {
+const DEVNET_DEPARTMENTS: DepartmentConfig[] = [
+  {
+    name: "marketing",
+    budgetUsdc: 20,
+    periodDays: 30,
+    agentKeyFile: "agent-marketing.json",
+  },
+  {
+    name: "infra",
+    budgetUsdc: 20,
+    periodDays: 30,
+    agentKeyFile: "agent-infra.json",
+  },
+];
+
+const LOCAL_AGENT_LIMITS: AgentLimitsConfig = {
   maxPerTxUsdc: 1_000,
   maxPerDayUsdc: 2_000,
   approvalThresholdUsdc: 100,
@@ -52,16 +85,75 @@ const AGENT_LIMITS = {
   hourEndUtc: 0, // inicio == fin => 24 horas
 };
 
-const VENDORS: VendorConfig[] = [
-  { key: "api", label: "API de datos", envVar: "VENDOR_API_PUBKEY" },
-  { key: "hosting", label: "Hosting", envVar: "VENDOR_HOSTING_PUBKEY" },
+const DEVNET_AGENT_LIMITS: AgentLimitsConfig = {
+  maxPerTxUsdc: 10,
+  maxPerDayUsdc: 20,
+  approvalThresholdUsdc: 8,
+  hourStartUtc: 0,
+  hourEndUtc: 0, // inicio == fin => 24 horas
+};
+
+const LOCAL_VENDORS: VendorConfig[] = [
+  {
+    key: "api",
+    label: "API de datos",
+    envVar: "VENDOR_API_PUBKEY",
+    keyFile: "vendor-api.json",
+  },
+  {
+    key: "hosting",
+    label: "Hosting",
+    envVar: "VENDOR_HOSTING_PUBKEY",
+    keyFile: "vendor-hosting.json",
+  },
 ];
 
-function usdcToBaseUnits(amountUsdc: number): BN {
+const DEVNET_VENDORS: VendorConfig[] = [
+  {
+    key: "cloud",
+    label: "Cloud Services",
+    envVar: "VENDOR_CLOUD_PUBKEY",
+    keyFile: "vendor-cloud.json",
+  },
+  {
+    key: "hosting",
+    label: "Hosting",
+    envVar: "VENDOR_HOSTING_PUBKEY",
+    keyFile: "vendor-hosting.json",
+  },
+  {
+    key: "hardware",
+    label: "Hardware Corp",
+    envVar: "VENDOR_HARDWARE_PUBKEY",
+    keyFile: "vendor-hardware.json",
+  },
+];
+
+export function resolveSeedProfile(rawProfile?: string): SeedProfile {
+  const normalized = (rawProfile ?? process.env.DEMO_PROFILE ?? "local")
+    .trim()
+    .toLowerCase();
+  if (normalized === "devnet") {
+    return {
+      name: "devnet",
+      departments: DEVNET_DEPARTMENTS,
+      agentLimits: DEVNET_AGENT_LIMITS,
+      vendors: DEVNET_VENDORS,
+    };
+  }
+  return {
+    name: "local",
+    departments: LOCAL_DEPARTMENTS,
+    agentLimits: LOCAL_AGENT_LIMITS,
+    vendors: LOCAL_VENDORS,
+  };
+}
+
+export function usdcToBaseUnits(amountUsdc: number): BN {
   return new BN(amountUsdc).mul(new BN(USDC_DECIMALS));
 }
 
-function loadDotEnv(envPath: string): void {
+export function loadDotEnv(envPath: string): void {
   if (!fs.existsSync(envPath)) {
     return;
   }
@@ -105,14 +197,14 @@ function requirePubkeyEnv(envVar: string): PublicKey {
   }
 }
 
-function resolveKeypairPath(rawPath: string): string {
+export function resolveKeypairPath(rawPath: string): string {
   if (rawPath.startsWith("~/") || rawPath.startsWith("~\\")) {
     return path.join(os.homedir(), rawPath.slice(2));
   }
   return path.isAbsolute(rawPath) ? rawPath : path.resolve(ROOT_DIR, rawPath);
 }
 
-function loadKeypair(filePath: string): Keypair {
+export function loadKeypair(filePath: string): Keypair {
   if (!fs.existsSync(filePath)) {
     throw new Error(
       `No se encontró el keypair en ${filePath}. Configura ADMIN_KEYPAIR_PATH o ANCHOR_WALLET.`
@@ -125,7 +217,7 @@ function loadKeypair(filePath: string): Keypair {
   return Keypair.fromSecretKey(Uint8Array.from(raw));
 }
 
-function loadOrCreateAgentKeypair(fileName: string): {
+export function loadOrCreateKeypair(fileName: string): {
   keypair: Keypair;
   relPath: string;
   created: boolean;
@@ -146,7 +238,31 @@ function loadOrCreateAgentKeypair(fileName: string): {
   return { keypair, relPath, created: true };
 }
 
-function derivePda(
+function resolveVendorPubkey(
+  vendor: VendorConfig,
+  profileName: DemoProfileName
+): {
+  publicKey: PublicKey;
+  keypairPath?: string;
+} {
+  if (profileName === "devnet") {
+    const rawEnv = process.env[vendor.envVar]?.trim();
+    if (rawEnv) {
+      return { publicKey: new PublicKey(rawEnv) };
+    }
+    const { keypair, relPath, created } = loadOrCreateKeypair(vendor.keyFile);
+    console.log(
+      created
+        ? `[new]  Vendor keypair "${vendor.label}" generado en ${relPath} (pubkey: ${keypair.publicKey.toBase58()})`
+        : `[load] Vendor keypair "${vendor.label}" cargado desde ${relPath} (pubkey: ${keypair.publicKey.toBase58()})`
+    );
+    return { publicKey: keypair.publicKey, keypairPath: relPath };
+  }
+
+  return { publicKey: requirePubkeyEnv(vendor.envVar) };
+}
+
+export function derivePda(
   seeds: (Buffer | Uint8Array)[],
   programId: PublicKey
 ): PublicKey {
@@ -163,6 +279,11 @@ async function accountExists(
 
 async function main(): Promise<void> {
   loadDotEnv(path.join(ROOT_DIR, ".env"));
+
+  const profile = resolveSeedProfile();
+  const DEPARTMENTS = profile.departments;
+  const AGENT_LIMITS = profile.agentLimits;
+  const VENDORS = profile.vendors;
 
   if (!fs.existsSync(IDL_PATH)) {
     console.error(
@@ -203,7 +324,36 @@ async function main(): Promise<void> {
 
   const vendorPubkeys: Record<string, PublicKey> = {};
   for (const vendor of VENDORS) {
-    vendorPubkeys[vendor.key] = requirePubkeyEnv(vendor.envVar);
+    const resolved = resolveVendorPubkey(vendor, profile.name);
+    vendorPubkeys[vendor.key] = resolved.publicKey;
+  }
+
+  // En perfil devnet, generar también keypairs de consultoría y atacante (NO se registran como VendorRule)
+  let unregisteredWallets:
+    | {
+        consultoria: { label: string; publicKey: string };
+        attacker: { label: string; publicKey: string };
+      }
+    | undefined;
+  if (profile.name === "devnet") {
+    const consultoria = loadOrCreateKeypair("vendor-consultoria.json");
+    const attacker = loadOrCreateKeypair("attacker.json");
+    console.log(
+      `[info] Wallet Consultoría TI (NO registrada en allowlist): ${consultoria.keypair.publicKey.toBase58()}`
+    );
+    console.log(
+      `[info] Wallet Atacante (NO registrada en allowlist):       ${attacker.keypair.publicKey.toBase58()}`
+    );
+    unregisteredWallets = {
+      consultoria: {
+        label: "Consultoría TI (no autorizada)",
+        publicKey: consultoria.keypair.publicKey.toBase58(),
+      },
+      attacker: {
+        label: "Atacante Prompt Injection (no autorizada)",
+        publicKey: attacker.keypair.publicKey.toBase58(),
+      },
+    };
   }
 
   const adminKeypairEnv =
@@ -222,6 +372,14 @@ async function main(): Promise<void> {
   const program = new Program(idl, provider);
   const programId = program.programId;
 
+  const transactions: {
+    step: string;
+    label: string;
+    address: string;
+    signature: string;
+  }[] = [];
+
+  console.log(`Perfil Demo: ${profile.name}`);
   console.log(`Cluster RPC: ${rpcUrl}`);
   console.log(`Program ID:  ${programId.toBase58()}`);
   console.log(`Admin:       ${adminKeypair.publicKey.toBase58()}`);
@@ -248,6 +406,12 @@ async function main(): Promise<void> {
       })
       .rpc();
     console.log(`[ok]   Company creada: ${companyPda.toBase58()} (tx: ${sig})`);
+    transactions.push({
+      step: "init_company",
+      label: "Company + Vault ATA",
+      address: companyPda.toBase58(),
+      signature: sig,
+    });
   }
 
   // 2. create_department ("marketing", "infra")
@@ -279,6 +443,12 @@ async function main(): Promise<void> {
       console.log(
         `[ok]   Department "${dept.name}" creado: ${deptPda.toBase58()} (tx: ${sig})`
       );
+      transactions.push({
+        step: "create_department",
+        label: `Department ${dept.name}`,
+        address: deptPda.toBase58(),
+        signature: sig,
+      });
     }
   }
 
@@ -290,13 +460,13 @@ async function main(): Promise<void> {
       publicKey: string;
       policyPda: string;
       keypairPath: string;
-      limits: typeof AGENT_LIMITS;
+      limits: AgentLimitsConfig;
     }
   > = {};
 
   for (const dept of DEPARTMENTS) {
     const deptPda = departmentPdas[dept.name];
-    const { keypair, relPath, created } = loadOrCreateAgentKeypair(
+    const { keypair, relPath, created } = loadOrCreateKeypair(
       dept.agentKeyFile
     );
     console.log(
@@ -339,6 +509,12 @@ async function main(): Promise<void> {
       console.log(
         `[ok]   Agente "${dept.name}" registrado: ${agentPolicyPda.toBase58()} (tx: ${sig})`
       );
+      transactions.push({
+        step: "register_agent",
+        label: `AgentPolicy ${dept.name}`,
+        address: agentPolicyPda.toBase58(),
+        signature: sig,
+      });
     }
 
     agentsOutput[dept.name] = {
@@ -350,7 +526,7 @@ async function main(): Promise<void> {
     };
   }
 
-  // 4. set_vendor_rule para los 2 proveedores en cada departamento
+  // 4. set_vendor_rule para los proveedores permitidos en cada departamento
   const vendorsOutput: Record<
     string,
     {
@@ -389,6 +565,12 @@ async function main(): Promise<void> {
         console.log(
           `[ok]   VendorRule "${vendor.label}" en "${dept.name}" creada: ${vendorRulePda.toBase58()} (tx: ${sig})`
         );
+        transactions.push({
+          step: "set_vendor_rule",
+          label: `VendorRule ${vendor.label} (${dept.name})`,
+          address: vendorRulePda.toBase58(),
+          signature: sig,
+        });
       }
     }
 
@@ -402,6 +584,7 @@ async function main(): Promise<void> {
   // 5. Escribir scripts/seed-output.json (SOLO direcciones públicas, nunca llaves privadas)
   const output = {
     seededAt: new Date().toISOString(),
+    profile: profile.name,
     rpcUrl,
     programId: programId.toBase58(),
     usdcMint: usdcMint.toBase58(),
@@ -422,13 +605,20 @@ async function main(): Promise<void> {
     ),
     agents: agentsOutput,
     vendors: vendorsOutput,
+    ...(unregisteredWallets ? { unregisteredWallets } : {}),
+    transactions,
   };
 
   fs.writeFileSync(OUTPUT_PATH, JSON.stringify(output, null, 2) + "\n", "utf8");
   console.log(`\nSeed completado. Direcciones guardadas en scripts/seed-output.json`);
 }
 
-main().catch((err) => {
-  console.error("Error en scripts/seed.ts:", err instanceof Error ? err.message : err);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(
+      "Error en scripts/seed.ts:",
+      err instanceof Error ? err.message : err
+    );
+    process.exit(1);
+  });
+}
