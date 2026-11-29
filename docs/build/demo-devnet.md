@@ -112,6 +112,12 @@ El pago grande (`INV-2026-003` -> PDA `CY79Q64qHcN8MzKfMHZE2Np32Niq3eQ2fwZJEWgiC
    - Phantom mostrará el popup de firma de transacción en Devnet. Haz clic en **Confirm / Approve**.
 5. **Verificación inmediata en pantalla**:
    - Al confirmarse en Devnet (~1–2 segundos), la tarjeta desaparecerá de la cola de pendientes, el estado pasará a **`Executed`** en el dashboard principal (`/`) y el saldo de la tesorería bajará de **`10.00 USDC`** a **`1.00 USDC`**.
+6. **Aprobación CFO en vivo (Phantom, sin gas)**:
+   - **Instrucción ejecutada**: `ApprovePayment` sobre el PDA `PaymentRequest` [`CY79Q64qHcN8MzKfMHZE2Np32Niq3eQ2fwZJEWgiCcZW`](https://explorer.solana.com/address/CY79Q64qHcN8MzKfMHZE2Np32Niq3eQ2fwZJEWgiCcZW?cluster=devnet) (`INV-2026-003`, **9.00 USDC**).
+   - **Transacción on-chain (`finalized`)**: [`361ktejmgUNQqc54gKPT5ZvHgfrFYmMKdyhxfAiFCtUx8yChm13GsctPjbKgtGsrfyLaDx5b7xdVUMrjrATjkJZD`](https://explorer.solana.com/tx/361ktejmgUNQqc54gKPT5ZvHgfrFYmMKdyhxfAiFCtUx8yChm13GsctPjbKgtGsrfyLaDx5b7xdVUMrjrATjkJZD?cluster=devnet)
+   - **Firmante CFO (Phantom / Pollar)**: [`2rueEvrt8G5efL3rgU9Q448vzuzGRH5j3FSdSToCgU15`](https://explorer.solana.com/address/2rueEvrt8G5efL3rgU9Q448vzuzGRH5j3FSdSToCgU15?cluster=devnet)
+   - **Patrocinador de gas (`feePayer` relayer)**: [`2zws78oujVSGDSMwW9oeRQUpx2t9maDLw8RMJWB6iZ3q`](https://explorer.solana.com/address/2zws78oujVSGDSMwW9oeRQUpx2t9maDLw8RMJWB6iZ3q?cluster=devnet) (el CFO firma sin gastar SOL).
+   - **Movimiento de fondos**: Vault [`6k9zzosftFa2pKJzmbQ1GeYk78Cx4Dah9TwURDP8ccvH`](https://explorer.solana.com/address/6k9zzosftFa2pKJzmbQ1GeYk78Cx4Dah9TwURDP8ccvH?cluster=devnet) `10.00` → **`1.00 USDC`**; Hardware Corp (`3wLJEEs9VjtRzjnJrbVAmScc1AP6QMPsseuMGpepAKDS`) **`+9.00 USDC`**.
 
 ---
 
