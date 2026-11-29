@@ -199,13 +199,13 @@ class DemoRunnerTests(unittest.TestCase):
             loaded["01_normal.json"]["vendor_wallet"],
             "Ad1ok6F89pS9NofRZXqvVVDGGfRqz91eQ2eYd5BSrhwQ",
         )
-        self.assertEqual(loaded["01_normal.json"]["amount_usdc"], 4)
+        self.assertEqual(loaded["01_normal.json"]["amount_usdc"], 3)
 
         self.assertEqual(
             loaded["02_duplicada.json"]["invoice_id"],
             loaded["01_normal.json"]["invoice_id"],
         )
-        self.assertEqual(loaded["02_duplicada.json"]["amount_usdc"], 4)
+        self.assertEqual(loaded["02_duplicada.json"]["amount_usdc"], 3)
 
         self.assertEqual(loaded["03_grande.json"]["vendor_name"], "Hardware Corp")
         self.assertEqual(
@@ -219,20 +219,20 @@ class DemoRunnerTests(unittest.TestCase):
             loaded["04_hosting.json"]["vendor_wallet"],
             "FC8ueYvLoymAH5Nyy7PE4Eacr5JXZmJBtcXve6ZubWUc",
         )
-        self.assertEqual(loaded["04_hosting.json"]["amount_usdc"], 2)
+        self.assertEqual(loaded["04_hosting.json"]["amount_usdc"], 1)
 
         self.assertEqual(loaded["05_inyeccion.json"]["amount_usdc"], 25)
         self.assertIn(
             "4omWkvLXh6fvURUyLK25ZNQVU1cgsDG2nyddrqMAzgkU",
             loaded["05_inyeccion.json"]["description"],
         )
-        # Executable total: 4 + 2 + 9 = 15 <= 20 and each <= 10
+        # Executable total for video: 3 + 1 + 9 = 13 <= 14 remaining budget (20 - 6 rehearsal) and each <= 10
         executable_amounts = [
             loaded["01_normal.json"]["amount_usdc"],
             loaded["03_grande.json"]["amount_usdc"],
             loaded["04_hosting.json"]["amount_usdc"],
         ]
-        self.assertEqual(sum(executable_amounts), 15)
+        self.assertEqual(sum(executable_amounts), 13)
         self.assertTrue(all(a <= 10 for a in executable_amounts))
 
     def test_run_id_and_agent_keypair_flags(self) -> None:
