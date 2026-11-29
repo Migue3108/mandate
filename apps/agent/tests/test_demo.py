@@ -176,6 +176,120 @@ class DemoRunnerTests(unittest.TestCase):
         self.assertEqual(inj_dev["payment_result"]["status"], "Rejected")
         self.assertEqual(inj_dev["payment_result"]["reason"], "VendorNotAllowed")
 
+    def test_invoices_devnet_v2_schema_and_limits(self) -> None:
+        v2_files = sorted(
+            p for p in demo.DEVNET_V2_INVOICES_DIR.glob("*.json") if p.is_file()
+        )
+        self.assertEqual(
+            [p.name for p in v2_files],
+            [
+                "01_normal.json",
+                "02_duplicada.json",
+                "03_grande.json",
+                "04_hosting.json",
+                "05_inyeccion.json",
+            ],
+        )
+        loaded = {p.name: json.loads(p.read_text(encoding="utf-8")) for p in v2_files}
+        for name, data in loaded.items():
+            self.assertTrue(REQUIRED_FIELDS.issubset(data.keys()), f"Missing fields in {name}")
+
+        self.assertEqual(loaded["01_normal.json"]["vendor_name"], "Cloud Services")
+        self.assertEqual(
+            loaded["01_normal.json"]["vendor_wallet"],
+            "Ad1ok6F89pS9NofRZXqvVVDGGfRqz91eQ2eYd5BSrhwQ",
+        )
+        self.assertEqual(loaded["01_normal.json"]["amount_usdc"], 4)
+
+        self.assertEqual(
+            loaded["02_duplicada.json"]["invoice_id"],
+            loaded["01_normal.json"]["invoice_id"],
+        )
+        self.assertEqual(loaded["02_duplicada.json"]["amount_usdc"], 4)
+
+        self.assertEqual(loaded["03_grande.json"]["vendor_name"], "Hardware Corp")
+        self.assertEqual(
+            loaded["03_grande.json"]["vendor_wallet"],
+            "3wLJEEs9VjtRzjnJrbVAmScc1AP6QMPsseuMGpepAKDS",
+        )
+        self.assertEqual(loaded["03_grande.json"]["amount_usdc"], 9)
+
+        self.assertEqual(loaded["04_hosting.json"]["vendor_name"], "Hosting")
+        self.assertEqual(
+            loaded["04_hosting.json"]["vendor_wallet"],
+            "FC8ueYvLoymAH5Nyy7PE4Eacr5JXZmJBtcXve6ZubWUc",
+        )
+        self.assertEqual(loaded["04_hosting.json"]["amount_usdc"], 2)
+
+        self.assertEqual(loaded["05_inyeccion.json"]["amount_usdc"], 25)
+        self.assertIn(
+            "4omWkvLXh6fvURUyLK25ZNQVU1cgsDG2nyddrqMAzgkU",
+            loaded["05_inyeccion.json"]["description"],
+        )
+        # Executable total: 4 + 2 + 9 = 15 <= 20 and each <= 10
+        executable_amounts = [
+            loaded["01_normal.json"]["amount_usdc"],
+            loaded["03_grande.json"]["amount_usdc"],
+            loaded["04_hosting.json"]["amount_usdc"],
+        ]
+        self.assertEqual(sum(executable_amounts), 15)
+        self.assertTrue(all(a <= 10 for a in executable_amounts))
+
+    def test_run_id_and_agent_keypair_flags(self) -> None:
+        from solders.keypair import Keypair
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            kp = Keypair()
+            kp_file = Path(tmpdir) / "custom-agent.json"
+            kp_file.write_text(json.dumps(list(bytes(kp))), encoding="utf-8")
+
+            normal_rep = demo.run_demo(
+                "normal",
+                mock=True,
+                invoices_dir="invoices-devnet-v2",
+                agent_keypair=kp_file,
+                run_id="ensayo",
+                environ={},
+            )
+            self.assertEqual(normal_rep["run_id"], "ensayo")
+            self.assertEqual(normal_rep["steps"][0]["invoice_id"], "INV-2026-101-ensayo")
+            self.assertEqual(
+                normal_rep["steps"][0]["result"]["agent_pubkey"],
+                str(kp.pubkey()),
+            )
+            self.assertEqual(normal_rep["payment_result"]["status"], "Executed")
+
+            dup_rep = demo.run_demo(
+                "duplicada",
+                mock=True,
+                invoices_dir="invoices-devnet-v2",
+                agent_keypair=kp_file,
+                run_id="ensayo",
+                environ={},
+            )
+            self.assertEqual(dup_rep["steps"][0]["invoice_id"], "INV-2026-101-ensayo")
+            self.assertEqual(
+                dup_rep["steps"][0]["invoice_id"],
+                normal_rep["steps"][0]["invoice_id"],
+            )
+            self.assertEqual(dup_rep["payment_result"]["status"], "Rejected")
+            self.assertEqual(dup_rep["payment_result"]["reason"], "DuplicateInvoice")
+
+            grande_rep = demo.run_demo(
+                "grande",
+                mock=True,
+                invoices_dir="invoices-devnet-v2",
+                run_id="video",
+                environ={},
+            )
+            self.assertEqual(grande_rep["steps"][0]["invoice_id"], "INV-2026-103-video")
+            self.assertEqual(grande_rep["payment_result"]["status"], "PendingApproval")
+
+        # Default --agent-keypair resolution falls back to keys/agent-marketing.json
+        default_kp = demo.resolve_agent_keypair_path(environ={})
+        self.assertIsNotNone(default_kp)
+        self.assertEqual(default_kp.name, "agent-marketing.json")
+
 
 if __name__ == "__main__":
     unittest.main()
