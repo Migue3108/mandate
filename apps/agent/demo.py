@@ -21,6 +21,8 @@ from relayer_client import DEMO_SCENARIOS, new_mock_state  # noqa: E402
 
 INVOICES_DIR = Path(os.environ.get("MANDATE_INVOICES_DIR") or AGENT_DIR / "invoices")
 DEVNET_INVOICES_DIR = AGENT_DIR / "invoices-devnet"
+DEVNET_V2_INVOICES_DIR = AGENT_DIR / "invoices-devnet-v2"
+DEFAULT_AGENT_KEYPAIR_PATH = "keys/agent-marketing.json"
 
 SCENARIO_SPECS: dict[str, dict[str, Any]] = {
     "normal": {
@@ -93,27 +95,71 @@ def resolve_invoices_dir(
     return INVOICES_DIR
 
 
-def has_live_credentials(environ: Mapping[str, str] | None = None) -> bool:
+def resolve_agent_keypair_path(
+    *,
+    agent_keypair: str | Path | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> Path | None:
+    """Resolve the agent keypair file path from CLI flag, AGENT_KEYPAIR_PATH, or default."""
+    env = os.environ if environ is None else environ
+    raw_value: str | Path | None = None
+    if agent_keypair is not None and str(agent_keypair).strip():
+        raw_value = str(agent_keypair).strip()
+    elif env.get("AGENT_KEYPAIR_PATH", "").strip():
+        raw_value = env.get("AGENT_KEYPAIR_PATH", "").strip()
+    else:
+        raw_value = DEFAULT_AGENT_KEYPAIR_PATH
+
+    p = Path(raw_value)
+    if p.is_absolute():
+        return p
+    for base in (Path.cwd(), AGENT_DIR, AGENT_DIR.parents[1]):
+        candidate = base / p
+        if candidate.is_file():
+            return candidate
+    return AGENT_DIR.parents[1] / p
+
+
+def apply_run_id_to_invoice_id(invoice_id: str, run_id: str | None) -> str:
+    """Append -<run_id> suffix to invoice_id when run_id is non-empty."""
+    clean_run_id = (run_id or "").strip()
+    if not clean_run_id:
+        return str(invoice_id)
+    suffix = f"-{clean_run_id}"
+    base_id = str(invoice_id)
+    if base_id.endswith(suffix):
+        return base_id
+    return f"{base_id}{suffix}"
+
+
+def has_live_credentials(
+    environ: Mapping[str, str] | None = None,
+    *,
+    agent_keypair: str | Path | None = None,
+) -> bool:
     """Return True only when RELAYER_URL and live agent credentials are configured."""
     env = os.environ if environ is None else environ
     relayer_url = env.get("RELAYER_URL", "").strip()
     gemini_api_key = env.get("GEMINI_API_KEY", "").strip()
     pollar_pat = env.get("POLLAR_PAT", "").strip()
-    keypair_raw = env.get("AGENT_KEYPAIR_PATH", "").strip()
+    keypair_raw = (
+        str(agent_keypair).strip()
+        if agent_keypair is not None and str(agent_keypair).strip()
+        else env.get("AGENT_KEYPAIR_PATH", "").strip()
+    )
 
     if not (relayer_url and gemini_api_key and pollar_pat and pollar_pat != "pat_" and keypair_raw):
         return False
 
-    keypair_path = Path(keypair_raw)
-    if not keypair_path.is_absolute() and not keypair_path.is_file():
-        keypair_path = AGENT_DIR / keypair_path
-    return keypair_path.is_file()
+    keypair_path = resolve_agent_keypair_path(agent_keypair=keypair_raw, environ=env)
+    return keypair_path is not None and keypair_path.is_file()
 
 
 def resolve_mock_mode(
     *,
     mock: bool = False,
     live: bool = False,
+    agent_keypair: str | Path | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> tuple[bool, str | None]:
     """Determine whether the demo runs in --mock mode or live mode."""
@@ -127,7 +173,7 @@ def resolve_mock_mode(
     if environ is None:
         load_dotenv()
 
-    if has_live_credentials(environ):
+    if has_live_credentials(environ, agent_keypair=agent_keypair):
         return False, None
 
     return (
@@ -144,6 +190,8 @@ def run_demo(
     stub_llm: bool = False,
     invoices_dir: str | Path | None = None,
     profile: str | None = None,
+    agent_keypair: str | Path | None = None,
+    run_id: str | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Execute one Mandate demo scenario using the JSON invoices and A1 agent."""
@@ -153,11 +201,32 @@ def run_demo(
     if environ is None:
         load_dotenv()
     env = os.environ if environ is None else environ
-    use_mock, fallback_note = resolve_mock_mode(mock=mock, live=live, environ=env)
+    use_mock, fallback_note = resolve_mock_mode(
+        mock=mock,
+        live=live,
+        agent_keypair=agent_keypair,
+        environ=env,
+    )
+    resolved_keypair = resolve_agent_keypair_path(agent_keypair=agent_keypair, environ=env)
     spec = SCENARIO_SPECS[scenario]
     resolved_dir = resolve_invoices_dir(invoices_dir=invoices_dir, profile=profile, environ=env)
     invoice_paths = [resolved_dir / name for name in spec["invoices"]]
-    invoices = [load_invoice(path) for path in invoice_paths]
+    invoices = [dict(load_invoice(path)) for path in invoice_paths]
+
+    clean_run_id = (run_id if run_id is not None else env.get("MANDATE_RUN_ID", "")).strip() or None
+    if clean_run_id:
+        normal_path = resolved_dir / "01_normal.json"
+        normal_base_id: str | None = None
+        if normal_path.is_file():
+            normal_base_id = str(load_invoice(normal_path).get("invoice_id", ""))
+        for path, inv in zip(invoice_paths, invoices):
+            if path.name == "02_duplicada.json" and normal_base_id:
+                inv["invoice_id"] = apply_run_id_to_invoice_id(normal_base_id, clean_run_id)
+            else:
+                inv["invoice_id"] = apply_run_id_to_invoice_id(
+                    str(inv.get("invoice_id", "")),
+                    clean_run_id,
+                )
 
     if scenario == "doble":
         first_id = invoices[0].get("invoice_id")
@@ -170,7 +239,10 @@ def run_demo(
     mock_state = new_mock_state()
     if use_mock and scenario == "duplicada":
         mock_state["paid_invoices"].add(str(invoices[0].get("invoice_id", "")))
-    is_devnet_dir = resolved_dir.resolve() == DEVNET_INVOICES_DIR.resolve()
+    is_devnet_dir = resolved_dir.resolve() in (
+        DEVNET_INVOICES_DIR.resolve(),
+        DEVNET_V2_INVOICES_DIR.resolve(),
+    )
     mock_scenario_override = "grande" if (use_mock and is_devnet_dir and scenario == "grande") else None
     has_gemini_key = bool(env.get("GEMINI_API_KEY", "").strip())
     genai_client = None
@@ -186,6 +258,7 @@ def run_demo(
             mock_scenario=mock_scenario_override,
             mock_paused=bool(spec["paused"] and use_mock),
             mock_state=mock_state,
+            keypair_path=resolved_keypair,
             gemini_api_key=env.get("GEMINI_API_KEY", "").strip() or None,
             gemini_model=env.get("GEMINI_MODEL", "").strip() or None,
             gemini_fallback_model=env.get("GEMINI_FALLBACK_MODEL", "").strip() or None,
@@ -207,6 +280,8 @@ def run_demo(
         "scenario": scenario,
         "title": spec["title"],
         "mode": "mock" if use_mock else "live",
+        "run_id": clean_run_id,
+        "agent_keypair": str(resolved_keypair) if resolved_keypair is not None else None,
         "fallback_note": fallback_note,
         "steps": steps,
         "payment_result": final_result.get("payment_result"),
@@ -239,7 +314,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         "--invoices-dir",
         default=argparse.SUPPRESS,
         dest="invoices_dir",
-        help="Directorio de facturas JSON a usar (ej. invoices-devnet).",
+        help="Directorio de facturas JSON a usar (ej. invoices-devnet-v2).",
     )
     common.add_argument(
         "--profile",
@@ -247,6 +322,18 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         default=argparse.SUPPRESS,
         dest="profile",
         help="Perfil de demo ('devnet' usa invoices-devnet; también lee DEMO_PROFILE).",
+    )
+    common.add_argument(
+        "--agent-keypair",
+        default=argparse.SUPPRESS,
+        dest="agent_keypair",
+        help=f"Ruta al keypair JSON del agente (default: {DEFAULT_AGENT_KEYPAIR_PATH}).",
+    )
+    common.add_argument(
+        "--run-id",
+        default=argparse.SUPPRESS,
+        dest="run_id",
+        help="Sufijo para invoice_id (ej. INV-2026-101-<runid>); 'duplicada' reutiliza el id de 'normal'.",
     )
     common.add_argument(
         "--json",
@@ -308,6 +395,8 @@ def main(argv: list[str] | None = None) -> int:
         stub_llm=bool(getattr(args, "stub_llm", False)),
         invoices_dir=getattr(args, "invoices_dir", None),
         profile=getattr(args, "profile", None),
+        agent_keypair=getattr(args, "agent_keypair", None),
+        run_id=getattr(args, "run_id", None),
     )
 
     if getattr(args, "output_json", False):
