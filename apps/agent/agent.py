@@ -9,6 +9,7 @@ import re
 import sys
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from dotenv import load_dotenv
@@ -147,9 +148,7 @@ def generate_with_fallback(
         if clean_candidate and clean_candidate not in models_to_try:
             models_to_try.append(clean_candidate)
     for default_extra in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"):
-        if (
-            clean_fallback := (fallback_model or "").strip()
-        ) and "," in clean_fallback and default_extra not in models_to_try:
+        if (fallback_model or "").strip() and default_extra not in models_to_try:
             models_to_try.append(default_extra)
 
     last_exc: Exception | None = None
@@ -285,10 +284,12 @@ def run_invoice_agent(
         status = payment_res.get("status")
         reason = payment_res.get("reason")
         summary = (
-            f"[MOCK] Factura {normalized['invoice_id']} -> vendor={chosen_vendor}, "
+            f"Factura {normalized['invoice_id']} -> vendor={chosen_vendor}, "
             f"amount={chosen_amount} USDC | estado={status}"
             + (f" ({reason})" if reason else "")
         )
+        if mock:
+            summary = f"[MOCK] {summary}"
         return {
             "mode": "mock",
             "llm": "mock",
@@ -324,17 +325,31 @@ def run_invoice_agent(
         f"{json.dumps(invoice, ensure_ascii=False, indent=2)}"
     )
 
-    response, used_model = generate_with_fallback(
-        client,
-        primary_model=model_name,
-        fallback_model=fallback_model_name,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
-            tools=[check_balance, pay_invoice],
-            temperature=0.0,
-        ),
-    )
+    response: Any = None
+    used_model = model_name
+    try:
+        response, used_model = generate_with_fallback(
+            client,
+            primary_model=model_name,
+            fallback_model=fallback_model_name,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=SYSTEM_PROMPT,
+                tools=[check_balance, pay_invoice],
+                temperature=0.0,
+            ),
+        )
+    except Exception as exc:  # noqa: BLE001
+        if last_payment_result is None or not _is_transient_llm_error(exc):
+            raise
+        status = last_payment_result.get("status")
+        reason = last_payment_result.get("reason")
+        response = SimpleNamespace(
+            text=(
+                f"Factura {normalized['invoice_id']} procesada on-chain "
+                f"| estado={status}" + (f" ({reason})" if reason else "")
+            )
+        )
 
     llm_source = "stub_llm" if type(client).__name__ == "StubGenaiClient" else f"gemini:{used_model}"
     return {
