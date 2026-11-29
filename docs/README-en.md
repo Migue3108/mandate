@@ -2,7 +2,7 @@
 
 ![Solana devnet](https://img.shields.io/badge/Solana-devnet-9945FF?logo=solana&logoColor=white)
 
-**An AI agent that pays invoices but can never steal a cent.** Funds sit in a Solana vault PDA owned by an Anchor program; the agent only *requests* payments and the program enforces the CFO's rules. Login, wallets and approvals use **Pollar**. Full documentation (Spanish): [../README.md](../README.md). Demo script: [demo-script.md](demo-script.md). Video: _link pending_ (`https://TODO-video-demo`).
+**An AI agent that pays invoices but can never steal a cent.** Funds sit in a Solana vault PDA owned by an Anchor program; the agent only *requests* payments and the program enforces the CFO's rules. Login, wallets and approvals use **Pollar**. Full documentation (Spanish): [../README.md](../README.md). Demo video: [Google Drive](https://drive.google.com/drive/folders/1PjCgkuzwCG4TAZS6TGXHbURsD8YzOrsu?usp=drive_link).
 
 ## Problem and solution
 Giving an AI agent a funded wallet is dangerous: prompt injection in an invoice, hallucinations or retries can drain or duplicate payments. Mandate separates *requesting* a payment (agent) from *custody and decision* (on-chain program):

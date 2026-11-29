@@ -10,3 +10,7 @@ keys/
 .env
 .env.*
 !.env.example
+
+# Guion/runbook del video: solo local, no se publica
+docs/demo-script.md
+docs/VIDEO-RUNBOOK.md
