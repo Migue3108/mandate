@@ -8,7 +8,7 @@
 ![Estado](https://img.shields.io/badge/estado-demo%20en%20vivo%20en%20devnet-success)
 
 - 🚀 **Demo en vivo:** [https://mandate-sooty.vercel.app](https://mandate-sooty.vercel.app)
-- 🎥 **Video demo (≤ 2 min):** [ver en Google Drive](https://drive.google.com/drive/folders/1PjCgkuzwCG4TAZS6TGXHbURsD8YzOrsu?usp=drive_link)
+- 🎥 **Video demo (≤ 2 min):** [ver en YouTube](https://www.youtube.com/watch?v=CLAS72kQats)
 - 🌎 English summary: [docs/README-en.md](docs/README-en.md)
 - ⛓️ Programa en devnet: [`8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi`](https://explorer.solana.com/address/8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi?cluster=devnet)
 
@@ -214,4 +214,4 @@ cd apps/agent && python -m pytest -q
 
 **Tutankamon AI** — 3 integrantes. Hackathon Pollar / Solana.
 
-_Video de demo:_ [Google Drive](https://drive.google.com/drive/folders/1PjCgkuzwCG4TAZS6TGXHbURsD8YzOrsu?usp=drive_link)
+_Video de demo:_ [YouTube](https://www.youtube.com/watch?v=CLAS72kQats)
