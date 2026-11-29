@@ -7,7 +7,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node --test lib/server/cfo-tx-validator.test.mjs lib/server/snapshot-cache.test.mjs lib/send-form.test.mjs"
+    "test": "node --test lib/server/cfo-tx-validator.test.mjs lib/server/relayer-keypair.test.mjs lib/server/snapshot-cache.test.mjs lib/send-form.test.mjs"
   },
   "dependencies": {
     "@coral-xyz/anchor": "^0.31.1",

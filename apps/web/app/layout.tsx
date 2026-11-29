@@ -5,6 +5,7 @@ import { AppShell } from "@/components/AppShell";
 import { PollarShell } from "@/components/PollarShell";
 import { TreasuryProvider } from "@/components/TreasuryProvider";
 import { DEFAULT_SOLANA_RPC_URL } from "@/lib/solana";
+import "@pollar/react/styles.css";
 import "./globals.css";
 
 const geistSans = Geist({
