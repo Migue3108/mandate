@@ -1,0 +1,157 @@
+{
+  "seededAt": "2026-11-28T06:44:12.156Z",
+  "profile": "devnet",
+  "rpcUrl": "https://api.devnet.solana.com",
+  "programId": "8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi",
+  "usdcMint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+  "admin": "rHq2WKcdMo5oZWC8GLmQZtL1XkwQH26EMgNA5jBrivp",
+  "approver": "2rueEvrt8G5efL3rgU9Q448vzuzGRH5j3FSdSToCgU15",
+  "company": "At9KthF63qK1KUUwKHo4G4B48ZZkChg1rKFTRG9pLZdJ",
+  "vault": "6k9zzosftFa2pKJzmbQ1GeYk78Cx4Dah9TwURDP8ccvH",
+  "departments": {
+    "marketing": {
+      "name": "marketing",
+      "address": "36q9tTHJNUuXyhq3C72Y7W8RjKJ2wqAgZnVUNtE4rkXq",
+      "budgetUsdc": 20,
+      "periodDays": 30
+    },
+    "infra": {
+      "name": "infra",
+      "address": "8W5kbm8zTjdsmT11Z1NsXGbQGP6L9G7s2RB7jRLzUmNW",
+      "budgetUsdc": 20,
+      "periodDays": 30
+    }
+  },
+  "agents": {
+    "marketing": {
+      "department": "marketing",
+      "publicKey": "EL5kDWK4Hk8Feg7H1piq5PvREM2m33wwouLBn2Vxw4jV",
+      "policyPda": "B6y8jX3hiYcb1DtvMbCYtrMGpaZakDGbvBh33H5R52AE",
+      "keypairPath": "keys/agent-marketing.json",
+      "limits": {
+        "maxPerTxUsdc": 10,
+        "maxPerDayUsdc": 20,
+        "approvalThresholdUsdc": 8,
+        "hourStartUtc": 0,
+        "hourEndUtc": 0
+      }
+    },
+    "infra": {
+      "department": "infra",
+      "publicKey": "DdatPbR2CpvBSQnKUspk2aSU7gaed3nVpDpan7cyiFCE",
+      "policyPda": "77Jfp4nPXds97DT5ws2vjBRHgWFs1hdbHhRgGGP6Wsgz",
+      "keypairPath": "keys/agent-infra.json",
+      "limits": {
+        "maxPerTxUsdc": 10,
+        "maxPerDayUsdc": 20,
+        "approvalThresholdUsdc": 8,
+        "hourStartUtc": 0,
+        "hourEndUtc": 0
+      }
+    }
+  },
+  "vendors": {
+    "cloud": {
+      "label": "Cloud Services",
+      "publicKey": "Ad1ok6F89pS9NofRZXqvVVDGGfRqz91eQ2eYd5BSrhwQ",
+      "rules": {
+        "marketing": "9RUZdCzXNFYeZfwKG2ekGr7BGnjGkirgjKYYmrvkeis4",
+        "infra": "FupgqfYuez2W8EQGhkS7sKVpqEfBg4jK9L1NGQCWqrD9"
+      }
+    },
+    "hosting": {
+      "label": "Hosting",
+      "publicKey": "FC8ueYvLoymAH5Nyy7PE4Eacr5JXZmJBtcXve6ZubWUc",
+      "rules": {
+        "marketing": "AocpTTdqEymaBDJRVNVBr7mSFsj2shcKuQ7H1NyR7jFn",
+        "infra": "E32nNnjwYAi4tmtpXhJMgkd5EnYo8xs56J1DD6bThbRf"
+      }
+    },
+    "hardware": {
+      "label": "Hardware Corp",
+      "publicKey": "3wLJEEs9VjtRzjnJrbVAmScc1AP6QMPsseuMGpepAKDS",
+      "rules": {
+        "marketing": "8H4pNHCk3RFV2oohx59swKfGUsob7B526JDz8pGq5QLk",
+        "infra": "6XMTJ4r8EKZzMxzGiBCYZmao3HpdGHYwwi21eiK4CvCu"
+      }
+    }
+  },
+  "unregisteredWallets": {
+    "consultoria": {
+      "label": "Consultoría TI (no autorizada)",
+      "publicKey": "DG1AJhwfjcKssQXPPb3DGETBUjdPQTtMtTX6RBYJ7tub"
+    },
+    "attacker": {
+      "label": "Atacante Prompt Injection (no autorizada)",
+      "publicKey": "4omWkvLXh6fvURUyLK25ZNQVU1cgsDG2nyddrqMAzgkU"
+    }
+  },
+  "transactions": [
+    {
+      "step": "init_company",
+      "label": "Company + Vault ATA",
+      "address": "At9KthF63qK1KUUwKHo4G4B48ZZkChg1rKFTRG9pLZdJ",
+      "signature": "4HnTzsJ36KvhvyaXmf5JfEJApzSsUCAQz97EfznHBmjBvnb24t9QHwmBh72CRWzZQtED8PsmR4GhwawhB8BhNqxF"
+    },
+    {
+      "step": "create_department",
+      "label": "Department marketing",
+      "address": "36q9tTHJNUuXyhq3C72Y7W8RjKJ2wqAgZnVUNtE4rkXq",
+      "signature": "5X8MgkPp454xMEpFjmMyfwi4pByeZkYBSbT8evnE3B81fKaPbV2Kh1f6ARgMqkXSZDEGKWBcVYVt9qPuzW6RsA82"
+    },
+    {
+      "step": "create_department",
+      "label": "Department infra",
+      "address": "8W5kbm8zTjdsmT11Z1NsXGbQGP6L9G7s2RB7jRLzUmNW",
+      "signature": "2yUBWbPDpLf9z7QTrVEHQN1McBUnE5t8DuACVELgomR4jbYeaga1Z1TcG9bfuzscw9ckZ7tkgTJtmMqcQrKjcA41"
+    },
+    {
+      "step": "register_agent",
+      "label": "AgentPolicy marketing",
+      "address": "B6y8jX3hiYcb1DtvMbCYtrMGpaZakDGbvBh33H5R52AE",
+      "signature": "3AsY8E3rq7bB3jZLKyCsXokAxati5aSF3MQ56GRv23VqLTqHZd2EfonjxJGLSUnM5bzmV7dBnoefgxmikfVV3NoS"
+    },
+    {
+      "step": "register_agent",
+      "label": "AgentPolicy infra",
+      "address": "77Jfp4nPXds97DT5ws2vjBRHgWFs1hdbHhRgGGP6Wsgz",
+      "signature": "3j9ttjvJhDqCNCM2ETV5YJGmHKDxJDgXZD8LdbjmG8t2AeUKXL8sNTFC5JVzbvD2cPkkZ8Qk8MagveRagsRgnzCA"
+    },
+    {
+      "step": "set_vendor_rule",
+      "label": "VendorRule Cloud Services (marketing)",
+      "address": "9RUZdCzXNFYeZfwKG2ekGr7BGnjGkirgjKYYmrvkeis4",
+      "signature": "4q5TkcBGuc3rt24QZz1zS1iGaFET4eHDvJ2bh4FNMjEY4GJLY6JWuj787FEqTBNKJ32GVYXRojHJodqrvNf26f6v"
+    },
+    {
+      "step": "set_vendor_rule",
+      "label": "VendorRule Cloud Services (infra)",
+      "address": "FupgqfYuez2W8EQGhkS7sKVpqEfBg4jK9L1NGQCWqrD9",
+      "signature": "56YmXnjwrRrq2S6QvM98FhMsG1y7XLCzg3TpheY2e3Nq9NSs3AYLY6hbWREwwuhn9BvhJDLoGoLCPFbvo9p4ks8i"
+    },
+    {
+      "step": "set_vendor_rule",
+      "label": "VendorRule Hosting (marketing)",
+      "address": "AocpTTdqEymaBDJRVNVBr7mSFsj2shcKuQ7H1NyR7jFn",
+      "signature": "3EZ3y5jdwKUGigkeSA8PUqcKgqiwGWXRe4i5SMq6TyKcQU7KTjfUqPJtpsspdYV52cxuzsVpsmC8ks4r2dkPzV7G"
+    },
+    {
+      "step": "set_vendor_rule",
+      "label": "VendorRule Hosting (infra)",
+      "address": "E32nNnjwYAi4tmtpXhJMgkd5EnYo8xs56J1DD6bThbRf",
+      "signature": "4JJbZXabDMugD2uojwrK2SmPzZehNtseEFwTz3exgr5vP9QmMECR1JcV3nSbPnv8Uyc55Bkx5dUYQpEbRAtfMmnD"
+    },
+    {
+      "step": "set_vendor_rule",
+      "label": "VendorRule Hardware Corp (marketing)",
+      "address": "8H4pNHCk3RFV2oohx59swKfGUsob7B526JDz8pGq5QLk",
+      "signature": "3owMyiQoZQzV7nPwMupMG7t5aUFhUR1zYgTbP5ekocg4MZiUAq2UnLZpBRqPHefN13sCkMGyKsZmhfzEqXpNztfZ"
+    },
+    {
+      "step": "set_vendor_rule",
+      "label": "VendorRule Hardware Corp (infra)",
+      "address": "6XMTJ4r8EKZzMxzGiBCYZmao3HpdGHYwwi21eiK4CvCu",
+      "signature": "4Ccdx7uzsT3fojLJGbGKAwRTH8HaDoiW6bci7QQsAztBcQ43zbkrXrFBkH91smjFMcgpwoJ8Rz2Zjt1vQiP4xsMw"
+    }
+  ]
+}

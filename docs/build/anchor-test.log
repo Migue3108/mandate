@@ -1,0 +1,20 @@
+
+Found a 'test' script in the Anchor.toml. Running it as a test suite!
+
+Running test suite: "/tmp/mandate-build/Anchor.toml"
+
+
+
+  mandate
+    ✔ pago normal: se ejecuta (411ms)
+    ✔ prompt injection: proveedor no permitido queda Rejected y no se mueve dinero (418ms)
+    ✔ doble pago: la misma factura no se puede volver a registrar
+    ✔ pago grande: queda pendiente y el CFO lo aprueba (777ms)
+    ✔ solo el CFO puede aprobar (413ms)
+    ✔ kill switch: con la empresa en pausa todo pago queda Rejected (1217ms)
+    ✔ F-03: approve_payment falla si el agente está en pausa (PauseTarget::Agent) (1214ms)
+    ✔ F-07: rechaza colisión de llaves (agent == approver, agent == admin, approver == default)
+
+
+  8 passing (8s)
+
