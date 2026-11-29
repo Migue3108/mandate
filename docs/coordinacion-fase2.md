@@ -246,3 +246,16 @@ Plan: A28/A29 siguen en Gemini 4 Argon hasta terminar; S3 (README/guion) y S4 (s
 - Gemini: 5 h 12 % (reinicia ~04:45), semanal 56 %. A32 continúa en **Gemini 4 Argon** con prioridad estricta (notas de API → Enviar USDC patrocinado → lint/build → commit/merge → Server API solo si existe → mock vault 10 USDC).
 - Si Gemini 5 h llega a 0 antes de que A32 haga commit: Claude (coordinador) termina A32 directamente en wt-a32 y lo deja para que un agente haga commit/merge al reinicio (en el montaje de Claude git no puede borrar locks).
 - Riesgo detectado para el merge final: el worktree `mandate/` (rama main) tiene archivos sin trackear/modificados (Anchor.toml, Cargo.lock, .agents/rules/01-calidad.md, docs de coordinación) que bloquearían `git merge integration`. Tarea S7: mover docs de coordinación/informe a integration vía commit de un agente y dejar main limpio antes de que Miguel fusione.
+
+### Release Final A37 (Release Engineer + AppSec Senior) — Publicación en GitHub (`main`)
+- **Pre-condición verificada:** `integration` contiene el merge de `feat/vercel-ready` del agente A36 (`9d6da71` / `3187bf9`).
+- **AppSec Security Gate (`integration` y `main`):** **APROBADO (0 hallazgos reales)**
+  - `git ls-files`: 0 archivos `.env` o `.env.local` (solo `.env.example` y `apps/agent/.env.example`), 0 archivos en `keys/`, 0 archivos `*.json` con arreglos de 64 números (keypairs).
+  - Historial completo (`git log -p`): 0 `sec_testnet_<10+ hex>`, 0 `pub_testnet_<10+ hex>`, 0 `pat_<16+ chars>` reales (solo placeholder `pat_testnet_mcp_token` en docs), 0 llaves `AIza` reales (solo placeholder `AIzaSy_demo_gemini_api_key`), 0 arreglos JSON de 64 bytes, 0 bloques `BEGIN PRIVATE KEY`.
+- **Hashes de Release:**
+  - Respaldo previo en `mandate`: `git stash push -u -m pre-merge` (`stash@{0}`)
+  - `integration` tip fusionado: `9d6da71` (`merge: feat/vercel-ready into integration`)
+  - Merge `integration` → `main` (`--no-ff`): `5b062b0` (`Merge integration into main: Mandate hackathon release`)
+  - Merge `origin/main` (`6b71202`, `--allow-unrelated-histories`, conservando nuestro `README.md` y `LICENSE` remoto): `2f2cc19831cdf121b6127884c25ac19f095c85f7` (`2f2cc19`)
+- **Resultado del Push:** `git push -u origin main` exitoso (`6b71202..2f2cc19  main -> main`) hacia https://github.com/Migue3108/mandate
+
