@@ -7,6 +7,7 @@
 ![Pollar](https://img.shields.io/badge/Pollar-SIWS%20%2B%20MCP%20%2B%20RampWidget-0f172a)
 ![Estado](https://img.shields.io/badge/estado-demo%20en%20vivo%20en%20devnet-success)
 
+- 🚀 **Demo en vivo:** [https://mandate-sooty.vercel.app](https://mandate-sooty.vercel.app)
 - 🎥 **Video (≤ 2 min):** _pendiente de publicar_ → `https://TODO-video-demo` (guion en [docs/demo-script.md](docs/demo-script.md))
 - 🌎 English summary: [docs/README-en.md](docs/README-en.md)
 - ⛓️ Programa en devnet: [`8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi`](https://explorer.solana.com/address/8UDy3vErAShHzYk48Faf4jHaUAv9fDS1QWn63hqk7Vi?cluster=devnet)
@@ -143,10 +144,11 @@ Perfil devnet: presupuesto 20 USDC / 30 días, `max_per_tx` 10, `max_per_day` 20
 | 2 | `grande` (INV-2026-003) | 9 USDC | `PendingApproval` (espera al CFO) | [`5WFxHpgg…LCDHn`](https://explorer.solana.com/tx/5WFxHpggC2xXEq7hvMY3Jzpxb3VQ5ctbJC8TYZnmcZUKfFAZNTMc8FAREXPsjTHbJ2Fk5H2k3wDGNA5whZ2LCDHn?cluster=devnet) |
 | 3 | `hosting` (INV-2026-004) | 3 USDC | `Executed` (vault 13 → 10) | [`unhVNfVV…ZaXyM`](https://explorer.solana.com/tx/unhVNfVVfAGqNiSCyS4dYahqHP49o7VMS6zzgKyuSKDXMAdJ4AT35broBQiH41LqduXjQGefs3GP4ouwZtZaXyM?cluster=devnet) |
 | 4 | `inyeccion` (INV-2026-005) | 25 USDC | `Rejected` · `VendorNotAllowed` (vault sin cambios) | [`38hfwn85…195bZ`](https://explorer.solana.com/tx/38hfwn85Z4i8ZfbQ3F5jDQVnNWEzxEp7keF465s2JSqaE9Sc34KaLCt4UBE8RA8YL4rpajHR4QX3CmqaCXp195bZ?cluster=devnet) |
+| 5 | **Aprobación CFO en vivo** (`grande`, INV-2026-003) | 9 USDC | `Executed` (`ApprovePayment` · vault 10 → 1 USDC · Hardware Corp +9 USDC) | [`361ktejm…TjkJZD`](https://explorer.solana.com/tx/361ktejmgUNQqc54gKPT5ZvHgfrFYmMKdyhxfAiFCtUx8yChm13GsctPjbKgtGsrfyLaDx5b7xdVUMrjrATjkJZD?cluster=devnet) |
 
 - `duplicada` (reenvío de INV-2026-001) → `Rejected` · `DuplicateInvoice`; el relayer lo bloquea antes de enviar porque el PDA de la factura ya existe, por eso no genera firma nueva.
-- La aprobación del CFO en Phantom (`grande`) y el kill switch se hacen en vivo en el video; esa corrida dejó el pago 9 USDC en cola y **no** registra aún su firma de aprobación.
-- Saldo final del vault tras la corrida: 10 USDC.
+- **Aprobación real del CFO on-chain (`ApprovePayment`, sin gas para el CFO):** firmante CFO [`2rueEvrt8G5efL3rgU9Q448vzuzGRH5j3FSdSToCgU15`](https://explorer.solana.com/address/2rueEvrt8G5efL3rgU9Q448vzuzGRH5j3FSdSToCgU15?cluster=devnet) vía Phantom + Pollar, `feePayer` relayer [`2zws78oujVSGDSMwW9oeRQUpx2t9maDLw8RMJWB6iZ3q`](https://explorer.solana.com/address/2zws78oujVSGDSMwW9oeRQUpx2t9maDLw8RMJWB6iZ3q?cluster=devnet), tx [`361ktejmgUNQqc54gKPT5ZvHgfrFYmMKdyhxfAiFCtUx8yChm13GsctPjbKgtGsrfyLaDx5b7xdVUMrjrATjkJZD`](https://explorer.solana.com/tx/361ktejmgUNQqc54gKPT5ZvHgfrFYmMKdyhxfAiFCtUx8yChm13GsctPjbKgtGsrfyLaDx5b7xdVUMrjrATjkJZD?cluster=devnet) (vault `10.00` → `1.00 USDC`; Hardware Corp `+9.00 USDC`).
+- Saldo final del vault tras la aprobación del CFO: **1 USDC** (10 USDC tras la corrida del agente, menos 9 USDC aprobados por el CFO).
 
 ## 7. Cómo correrlo
 
