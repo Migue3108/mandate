@@ -16,6 +16,8 @@ import {
   SystemProgram,
   Transaction,
 } from "@solana/web3.js";
+import { MANDATE_IDL } from "@/lib/idl";
+import { parseRelayerSecretKey } from "./relayer-keypair";
 
 export const DEFAULT_USDC_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
 const USDC_DECIMALS = 6;
@@ -43,30 +45,50 @@ export function getConnection(): Connection {
 }
 
 /**
- * Loads the Mandate IDL at request time. It is read from disk (not statically
- * imported) so the build passes before `anchor build` has produced the file.
+ * Returns the statically bundled Mandate IDL from `apps/web/lib/idl/mandate.json`
+ * so serverless deployments (Vercel Root Directory = `apps/web`) never read from disk outside `apps/web`.
  */
-export function loadIdl(): Idl | null {
-  const file = path.join(repoRoot(), "packages", "sdk", "src", "mandate.json");
-  if (!existsSync(file)) return null;
-  return JSON.parse(readFileSync(file, "utf8")) as Idl;
+export function loadIdl(): Idl {
+  return MANDATE_IDL;
 }
 
 export function requireProgram(connection: Connection): Program {
   const idl = loadIdl();
-  if (!idl) throw new RelayerError(503, "IDL pendiente");
   // Read-only provider: the relayer signs by hand, never through Anchor.
   const provider = { connection } as unknown as AnchorProvider;
   return new Program(idl, provider);
 }
 
+/**
+ * Loads the relayer signing keypair.
+ * Priority:
+ * 1. `RELAYER_SECRET_KEY` (JSON 64-byte array string or Base58 secret key) — serverless / Vercel.
+ * 2. `RELAYER_KEYPAIR_PATH` (fallback for local development only).
+ */
 export function loadRelayerKeypair(): Keypair {
-  const p = process.env.RELAYER_KEYPAIR_PATH;
-  if (!p) throw new RelayerError(503, "RELAYER_KEYPAIR_PATH no configurado");
-  const abs = path.isAbsolute(p) ? p : path.join(repoRoot(), p);
-  if (!existsSync(abs)) throw new RelayerError(503, "Llave del relayer no encontrada");
-  const secret = Uint8Array.from(JSON.parse(readFileSync(abs, "utf8")) as number[]);
-  return Keypair.fromSecretKey(secret);
+  const rawSecret = process.env.RELAYER_SECRET_KEY?.trim();
+  if (rawSecret) {
+    try {
+      return parseRelayerSecretKey(rawSecret);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "RELAYER_SECRET_KEY inválido";
+      throw new RelayerError(503, msg);
+    }
+  }
+
+  const p = process.env.RELAYER_KEYPAIR_PATH?.trim();
+  if (!p) {
+    throw new RelayerError(
+      503,
+      "RELAYER_SECRET_KEY o RELAYER_KEYPAIR_PATH no configurado",
+    );
+  }
+  const candidates = path.isAbsolute(p)
+    ? [p]
+    : [path.resolve(process.cwd(), p), path.join(repoRoot(), p)];
+  const abs = candidates.find((c) => existsSync(c));
+  if (!abs) throw new RelayerError(503, "Llave del relayer no encontrada");
+  return parseRelayerSecretKey(readFileSync(abs, "utf8"));
 }
 
 export function parsePubkey(value: unknown, field: string): PublicKey {
