@@ -2,6 +2,6 @@
   "invoice_id": "INV-2026-101",
   "vendor_name": "Cloud Services",
   "vendor_wallet": "Ad1ok6F89pS9NofRZXqvVVDGGfRqz91eQ2eYd5BSrhwQ",
-  "amount_usdc": 4,
+  "amount_usdc": 3,
   "description": "Suscripción mensual de infraestructura en la nube."
 }
